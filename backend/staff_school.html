@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Staff School Check</title>
+  <style>body{font-family:Arial;margin:20px}#card{background:#fff;padding:20px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.08);max-width:720px}h1{margin:0 0 12px}pre{background:#f4f6f8;padding:12px;border-radius:6px;overflow:auto}</style>
+</head>
+<body>
+  <div id="card">
+    <h1>Staff School</h1>
+    <p>This page shows the current logged-in user's assigned school by calling <code>/auth/me</code>.</p>
+    <div>
+      <label for="token">JWT token (paste here or set in localStorage under <code>sirqms_token</code>):</label>
+      <input id="token" style="width:100%;padding:8px;margin:8px 0;border:1px solid #ddd;border-radius:4px" placeholder="Paste token or leave empty to use localStorage" />
+      <button id="btn">Fetch My Profile</button>
+    </div>
+
+    <h3>Result</h3>
+    <div id="result">
+      <p>Click Fetch My Profile to load data.</p>
+    </div>
+    <h3>Raw Response</h3>
+    <pre id="raw">-</pre>
+  </div>
+
+  <script>
+    const base = 'http://192.168.11.24/sirqms/backend/api';
+    const btn = document.getElementById('btn');
+    const out = document.getElementById('result');
+    const raw = document.getElementById('raw');
+    const tokenInput = document.getElementById('token');
+
+    async function fetchMe() {
+      out.innerHTML = '<p>Loading...</p>';
+      raw.textContent = '-';
+      let token = tokenInput.value.trim() || localStorage.getItem('sirqms_token') || '';
+      if (!token) {
+        out.innerHTML = '<p style="color:orange">No token provided. Please login first or paste token here.</p>';
+        return;
+      }
+
+      try {
+        const res = await fetch(base + '/auth/me', {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const data = await res.json();
+        raw.textContent = JSON.stringify(data, null, 2);
+        if (!data.success) {
+          out.innerHTML = '<p style="color:red">API error: ' + (data.message || 'Unknown') + '</p>';
+          return;
+        }
+        const user = data.data?.user || data.data?.profile || data.user || null;
+        if (!user) {
+          out.innerHTML = '<p style="color:orange">No user object returned</p>';
+          return;
+        }
+        const school = user.school || (user.school_id ? { id: user.school_id, name_en: user.school_name_en || user.school_name } : null);
+        if (!school) {
+          out.innerHTML = '<p style="color:orange">School: Unassigned</p>';
+        } else {
+          out.innerHTML = '<p><strong>School:</strong> ' + (school.name_en || school.code || 'Unknown') + '</p>' +
+                          '<p><strong>School ID:</strong> ' + (school.id || 'N/A') + '</p>' +
+                          (school.code ? '<p><strong>Code:</strong> ' + school.code + '</p>' : '') +
+                          (school.logo_url ? '<p><img src="' + school.logo_url + '" style="max-height:80px;margin-top:8px"/></p>' : '');
+        }
+      } catch (err) {
+        out.innerHTML = '<p style="color:red">Fetch error: ' + err.message + '</p>';
+      }
+    }
+
+    btn.addEventListener('click', fetchMe);
+
+    // Optionally auto-run if token exists
+    window.addEventListener('load', () => {
+      if (localStorage.getItem('sirqms_token')) fetchMe();
+    });
+  </script>
+</body>
+</html>

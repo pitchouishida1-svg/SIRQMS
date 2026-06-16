@@ -1,0 +1,243 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
+  ActivityIndicator, RefreshControl, Dimensions
+} from 'react-native';
+import { useTranslation } from 'react-i18next';
+import api from '../../services/api';
+import { useAuthStore } from '../../store/authStore';
+import { confirmLogout, logoutCurrentUser } from '../../services/auth';
+import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+
+const { width } = Dimensions.get('window');
+
+const SCHOOL_LOGOS: Record<number, any> = {
+  1: 'https://univ-iug.sfe-learning.com/assets/images/ESG.png',
+  2: require('../../../assets/ista_logo.jpg'),
+  3: 'https://univ-iug.sfe-learning.com/assets/images/isa.png',
+};
+const SCHOOL_LOGOS_BY_CODE: Record<string, any> = {
+  ESG: SCHOOL_LOGOS[1],
+  ISTA: SCHOOL_LOGOS[2],
+  ISA: SCHOOL_LOGOS[3],
+};
+const logoSource = (src: any) => typeof src === 'string' ? { uri: src } : src;
+const SCHOOL_NAMES_BY_ID: Record<number,string> = {
+  1: 'Higher School of Management',
+  2: 'Higher Institute of Advanced Technology',
+  3: 'Higher Institute of Applied Sciences',
+};
+const SCHOOL_CODES_BY_ID: Record<number,string> = {
+  1: 'ESG',
+  2: 'ISTA',
+  3: 'ISA',
+};
+
+const StatCard = ({ label, value, color, suffix = '' }: { label: string; value: string | number; color: string; suffix?: string }) => (
+  <View style={styles.statCard}>
+    <Text style={[styles.statValue, { color }]}>{value}{suffix}</Text>
+    <Text style={styles.statLabel}>{label}</Text>
+  </View>
+);
+
+export default function StaffDashboard({ navigation }: any) {
+  const { t } = useTranslation();
+  const user = useAuthStore((s) => s.user);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const updateUser = useAuthStore((s) => s.updateUser);
+  
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadDashboard = async () => {
+    try {
+      const [dashRes, meRes] = await Promise.all([
+        api.get('/dashboard/staff'),
+        api.get('/auth/me'),
+      ]);
+      if (dashRes.data.success) {
+        setData(dashRes.data.data);
+      }
+      // Keep local user store fresh with the latest school_id from server
+      if (meRes.data.success && meRes.data.data?.user) {
+        await updateUser({
+          school_id: meRes.data.data.user.school_id,
+          school: meRes.data.data.user.school ?? null,
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    loadDashboard();
+  };
+
+  const handleLogout = async () => {
+    await logoutCurrentUser();
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  const byStatus = data?.by_status || { pending: 0, in_progress: 0, resolved: 0, rejected: 0 };
+  const total = data?.total_tickets || 0;
+  const resolvedSchoolId = data?.school?.id || user?.school_id;
+  const schoolCode = data?.school?.code?.toUpperCase()
+    || user?.school?.code?.toUpperCase()
+    || SCHOOL_CODES_BY_ID[resolvedSchoolId || 0]
+    || '';
+  const schoolLogoUri = SCHOOL_LOGOS_BY_CODE[schoolCode]
+    || data?.school?.logo_url
+    || user?.school?.logo_url
+    || SCHOOL_LOGOS[resolvedSchoolId || 1]
+    || SCHOOL_LOGOS[1];
+  const schoolName = data?.school?.name_en
+    || user?.school?.name_en
+    || SCHOOL_NAMES_BY_ID[resolvedSchoolId || 0]
+    || data?.school?.code
+    || user?.school?.code
+    || SCHOOL_CODES_BY_ID[resolvedSchoolId || 0]
+    || 'Unassigned School';
+  const staffDepartments = data?.departments || user?.departments || [];
+  const departmentNames = staffDepartments.map((d: any) => d.name_en).filter(Boolean).join(', ') || 'Unassigned Department';
+
+  return (
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+    >
+      {/* Header */}
+      <View style={styles.headerBg}>
+        <View style={styles.headerRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <Image source={logoSource(schoolLogoUri)} style={styles.schoolHeaderLogo} />
+            <View style={{ marginLeft: 12, flex: 1 }}>
+              <Text style={styles.roleText}>DEPARTMENT STAFF PORTAL</Text>
+              <Text style={styles.userName} numberOfLines={1}>{user?.first_name} {user?.last_name}</Text>
+              <Text style={styles.emailText} numberOfLines={1}>{user?.email}</Text>
+              <Text style={styles.emailText} numberOfLines={1}>Department: {departmentNames}</Text>
+              <Text style={styles.emailText} numberOfLines={1}>School: {schoolName}</Text>
+            </View>
+          </View>
+          <View style={styles.headerRightContainer}>
+            <TouchableOpacity style={styles.logoutBtn} onPress={() => confirmLogout(handleLogout)}>
+              <Text style={styles.logoutText}>Logout</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      {/* Main Stats Grid */}
+      <View style={styles.statsGrid}>
+        <StatCard label="Total Tickets" value={total} color={Colors.primary} />
+        <StatCard label="Pending" value={byStatus.pending} color="#e65100" />
+        <StatCard label="In Progress" value={byStatus.in_progress} color="#0d47a1" />
+        <StatCard label="Resolved" value={byStatus.resolved} color="#1b5e20" />
+      </View>
+
+      {/* Performance Cards */}
+      <View style={styles.row}>
+        <View style={[styles.perfCard, { flex: 1, marginRight: 8 }]}>
+          <Text style={styles.perfVal}>{data?.avg_resolution_hours ?? 0}h</Text>
+          <Text style={styles.perfLabel}>Avg Resolution Time</Text>
+        </View>
+        <View style={[styles.perfCard, { flex: 1, marginLeft: 8 }]}>
+          <Text style={styles.perfVal}>{data?.resolution_rate ?? 0}%</Text>
+          <Text style={styles.perfLabel}>Resolution Rate</Text>
+        </View>
+      </View>
+
+      {/* Quick Navigation Actions */}
+      <Text style={styles.sectionTitle}>Management Console</Text>
+      <View style={styles.actionsRow}>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffInbox')}>
+          <Text style={styles.actionIcon}>📥</Text>
+          <Text style={styles.actionLabel}>View Inbox</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffReports')}>
+          <Text style={styles.actionIcon}>📊</Text>
+          <Text style={styles.actionLabel}>Generate Reports</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('Profile')}>
+          <Text style={styles.actionIcon}>👤</Text>
+          <Text style={styles.actionLabel}>Profile Settings</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Recent Activity Log */}
+      <Text style={styles.sectionTitle}>Recent Student Activity</Text>
+      {(!data?.recent_activity || data.recent_activity.length === 0) ? (
+        <View style={styles.emptyBox}>
+          <Text style={styles.emptyText}>No recent ticket activity</Text>
+        </View>
+      ) : (
+        data.recent_activity.map((act: any, idx: number) => (
+          <View key={idx} style={styles.activityCard}>
+            <View style={styles.actDot} />
+            <View style={styles.actInfo}>
+              <Text style={styles.actText}>
+                Student <Text style={styles.bold}>{act.student_name}</Text>'s ticket <Text style={styles.bold}>{act.ticket_number}</Text> status updated to <Text style={[styles.bold, { color: Colors.primary }]}>{act.status.toUpperCase()}</Text>
+              </Text>
+              <Text style={styles.actTime}>{new Date(act.updated_at).toLocaleString()}</Text>
+            </View>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root:        { flex: 1, backgroundColor: Colors.bg },
+  content:     { paddingBottom: 40 },
+  center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  headerBg:    { backgroundColor: Colors.brandBlue, paddingTop: 56, paddingBottom: 28, paddingHorizontal: Spacing.lg, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
+  headerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  roleText:    { color: Colors.brandYellow, fontSize: 10, fontWeight: Typography.weights.bold, letterSpacing: 1 },
+  userName:    { color: '#fff', fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, marginTop: 4 },
+  emailText:   { color: 'rgba(255,255,255,0.85)', fontSize: Typography.sizes.xs },
+  logoutBtn:   { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.sm, backgroundColor: 'rgba(255,214,0,0.18)' },
+  logoutText:  { color: '#fff', fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold },
+  sectionTitle:{ fontSize: Typography.sizes.md, fontWeight: Typography.weights.bold, color: Colors.text, marginHorizontal: Spacing.base, marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  statsGrid:   { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.sm, gap: 8, marginTop: Spacing.md },
+  statCard:    { flex: 1, minWidth: width / 2 - 20, backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.md, margin: 6, borderWidth:1, borderColor: Colors.border },
+  statValue:   { fontSize: 28, fontWeight: Typography.weights.black, color: Colors.primaryDark },
+  statLabel:   { fontSize: Typography.sizes.xs, color: Colors.textSecondary, marginTop: 6 },
+  row:         { flexDirection: 'row', paddingHorizontal: Spacing.base, marginTop: Spacing.sm },
+  perfCard:    { backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.md, ...Shadow.md, alignItems: 'center', borderWidth:1, borderColor: Colors.border },
+  perfVal:     { fontSize: Typography.sizes.xl, fontWeight: Typography.weights.bold, color: Colors.textSecondary },
+  perfLabel:   { fontSize: 10, color: Colors.textLight, marginTop: 2 },
+  actionsRow:  { flexDirection: 'row', paddingHorizontal: Spacing.sm, gap: 8 },
+  actionBtn:   { flex: 1, backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', ...Shadow.md, margin: 6, borderWidth:1, borderColor: Colors.border },
+  actionIcon:  { fontSize: 26, marginBottom: 6 },
+  actionLabel: { fontSize: Typography.sizes.xs, color: Colors.text, textAlign: 'center', fontWeight: Typography.weights.semibold },
+  activityCard:{ flexDirection: 'row', backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, marginHorizontal: Spacing.base, marginBottom: 8, alignItems: 'center', ...Shadow.sm },
+  actDot:      { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.accent, marginRight: Spacing.md },
+  actInfo:     { flex: 1 },
+  actText:     { fontSize: Typography.sizes.sm, color: Colors.text, lineHeight: 18 },
+  bold:        { fontWeight: Typography.weights.bold },
+  actTime:     { fontSize: 10, color: Colors.textLight, marginTop: 4 },
+  emptyBox:    { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.md, marginHorizontal: Spacing.base },
+  emptyText:   { fontSize: Typography.sizes.sm, color: Colors.textSecondary },
+  schoolHeaderLogo: { width: 72, height: 72, borderRadius: 10, resizeMode: 'cover' },
+  headerIugLogo:   { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover', marginRight: 8 },
+  headerRightContainer: { alignItems: 'flex-end', justifyContent: 'center', gap: 6 },
+  rightSchoolLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#fff', padding: 4, marginBottom: 4 },
+});

@@ -1,0 +1,43 @@
+# Credentials and sensitive data
+staff_credentials.txt
+*_credentials.txt
+*.env
+*.env.local
+*.env.*.local
+
+# Node modules
+node_modules/
+*/node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs
+dist/
+build/
+*.apk
+*.ipa
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Database files (keep schema, exclude backups)
+*.db
+*.sqlite
+database/backups/
+
+# Uploads
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Testing
+coverage/

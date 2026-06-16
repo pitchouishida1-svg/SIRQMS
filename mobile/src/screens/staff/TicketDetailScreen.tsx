@@ -1,0 +1,368 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Modal
+} from 'react-native';
+import api, { BASE_URL } from '../../services/api';
+import { useAuthStore } from '../../store/authStore';
+import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+
+const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+  pending:     { bg: '#fff3e0', text: '#e65100' },
+  in_progress: { bg: '#e3f2fd', text: '#0d47a1' },
+  resolved:    { bg: '#e8f5e9', text: '#1b5e20' },
+  rejected:    { bg: '#fce4ec', text: '#880e4f' },
+};
+
+export default function StaffTicketDetailScreen({ route, navigation }: any) {
+  const { ticketId } = route.params;
+  const currentUser = useAuthStore((s) => s.user);
+
+  const [ticket, setTicket] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const [isInternal, setIsInternal] = useState(false); // internal note option
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [statusToUpdate, setStatusToUpdate] = useState('');
+  const [statusNote, setStatusNote] = useState('');
+
+  const scrollRef = useRef<ScrollView>(null);
+
+  const loadTicket = async () => {
+    try {
+      const res = await api.get(`/tickets/${ticketId}`);
+      if (res.data.success) {
+        setTicket(res.data.data.ticket || res.data.data);
+      }
+    } catch (e: any) {
+      Alert.alert('Error', e.response?.data?.message || 'Failed to load ticket details');
+    } finally {
+      setLoading(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  };
+
+  useEffect(() => {
+    loadTicket();
+  }, [ticketId]);
+
+  const handleSendReply = async () => {
+    if (!reply.trim()) return;
+    setSending(true);
+    try {
+      const res = await api.post(`/tickets/${ticketId}/messages`, {
+        message: reply.trim(),
+        is_internal: isInternal ? 1 : 0
+      });
+      if (res.data.success) {
+        setReply('');
+        setIsInternal(false);
+        await loadTicket();
+      }
+    } catch (e: any) {
+      Alert.alert('Error', e.response?.data?.message || 'Failed to send reply');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleUpdateStatus = (newStatus: string) => {
+    setStatusToUpdate(newStatus);
+    setStatusNote('');
+    setShowStatusModal(true);
+  };
+
+  const submitStatusUpdate = async () => {
+    setShowStatusModal(false);
+    setStatusLoading(true);
+    try {
+      const res = await api.put(`/tickets/${ticketId}/status`, {
+        status: statusToUpdate,
+        message: statusNote.trim() || `Status updated to ${statusToUpdate}`
+      });
+      if (res.data.success) {
+        Alert.alert('Success', 'Status updated successfully');
+        await loadTicket();
+      }
+    } catch (e: any) {
+      Alert.alert('Error', e.response?.data?.message || 'Failed to update status');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorText}>Ticket not found.</Text>
+      </View>
+    );
+  }
+
+  const sc = STATUS_COLORS[ticket.status] || STATUS_COLORS.pending;
+
+  return (
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Header */}
+      <View style={styles.cardHeader}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backText}>← Back to Inbox</Text>
+        </TouchableOpacity>
+        <View style={styles.titleRow}>
+          <Text style={styles.ticketNum}>{ticket.ticket_number}</Text>
+          <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
+            <Text style={[styles.statusText, { color: sc.text }]}>
+              {ticket.status.toUpperCase()}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll}>
+        {/* Ticket Summary Card */}
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryTitle}>{ticket.title}</Text>
+          <Text style={styles.summaryDept}>🏢 Category: {ticket.cat_name_en}</Text>
+          <Text style={styles.summaryDesc}>{ticket.description}</Text>
+
+          {/* Student Profile Info */}
+          <View style={styles.studentDetailsBox}>
+            <Text style={styles.sectionHeading}>Student Information</Text>
+            <Text style={styles.detailText}>👤 Name: {ticket.student_name}</Text>
+            <Text style={styles.detailText}>✉️ Email: {ticket.student_email}</Text>
+            <Text style={styles.detailText}>🆔 Matricule: {ticket.student_id || 'N/A'}</Text>
+          </View>
+
+          {/* Attachments */}
+          {ticket.attachments && ticket.attachments.length > 0 && (
+            <View style={styles.attachmentsSection}>
+              <Text style={styles.sectionHeading}>Student Attachments</Text>
+              {ticket.attachments.map((att: any) => (
+                <TouchableOpacity
+                  key={att.id}
+                  style={styles.attachmentChip}
+                  onPress={() => {
+                    const rootUrl = BASE_URL.replace('/api', '');
+                    const url = `${rootUrl}/${att.file_path}`;
+                    Linking.openURL(url).catch((err) => Alert.alert('Error', 'Cannot open file URL'));
+                  }}
+                >
+                  <Text style={styles.attachmentText} numberOfLines={1}>
+                    📎 {att.file_name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Change Status Action Shelf */}
+        <Text style={styles.threadHeading}>Actions</Text>
+        <View style={styles.statusActionShelf}>
+          {statusLoading ? (
+            <ActivityIndicator color={Colors.primary} />
+          ) : (
+            <View style={styles.statusBtnsRow}>
+              {ticket.status !== 'in_progress' && ticket.status !== 'resolved' && ticket.status !== 'rejected' && (
+                <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#e3f2fd' }]} onPress={() => handleUpdateStatus('in_progress')}>
+                  <Text style={[styles.statusBtnText, { color: '#0d47a1' }]}>Start Progress</Text>
+                </TouchableOpacity>
+              )}
+              {ticket.status !== 'resolved' && ticket.status !== 'rejected' && (
+                <>
+                  <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#e8f5e9' }]} onPress={() => handleUpdateStatus('resolved')}>
+                    <Text style={[styles.statusBtnText, { color: '#1b5e20' }]}>Resolve</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#fce4ec' }]} onPress={() => handleUpdateStatus('rejected')}>
+                    <Text style={[styles.statusBtnText, { color: '#880e4f' }]}>Reject</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+              {(ticket.status === 'resolved' || ticket.status === 'rejected') && (
+                <Text style={styles.closedInfoText}>Ticket is resolved and closed.</Text>
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* Message Thread */}
+        <Text style={styles.threadHeading}>Communication Thread</Text>
+        {ticket.messages && ticket.messages.length === 0 ? (
+          <Text style={styles.emptyThreadText}>No conversation history yet.</Text>
+        ) : (
+          ticket.messages?.map((msg: any) => {
+            const isMe = msg.sender_id === currentUser?.id;
+            const isNote = msg.is_internal === 1 || msg.is_internal === true;
+            return (
+              <View
+                key={msg.id}
+                style={[
+                  styles.messageBubble,
+                  isMe ? styles.messageBubbleMe : styles.messageBubbleOther,
+                  isNote && styles.messageBubbleNote
+                ]}
+              >
+                <View style={styles.bubbleHeader}>
+                  <Text style={[styles.bubbleSender, isMe && { color: Colors.accent }]}>
+                    {isMe ? 'You' : msg.sender_name} {isNote && '(INTERNAL NOTE)'}
+                  </Text>
+                  <Text style={styles.bubbleRole}>
+                    {isMe ? 'Staff' : msg.sender_role.toUpperCase()}
+                  </Text>
+                </View>
+                <Text style={[styles.bubbleText, isMe && { color: '#fff' }]}>{msg.message}</Text>
+                <Text style={[styles.bubbleTime, isMe && { color: 'rgba(255,255,255,0.7)' }]}>
+                  {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Input Tray */}
+      {ticket.status !== 'resolved' && ticket.status !== 'rejected' && (
+        <View style={styles.inputTrayContainer}>
+          {/* Internal Note Toggle */}
+          <View style={styles.toggleRow}>
+            <TouchableOpacity
+              style={[styles.noteToggleBtn, !isInternal && styles.noteToggleBtnActive]}
+              onPress={() => setIsInternal(false)}
+            >
+              <Text style={[styles.noteToggleText, !isInternal && styles.noteToggleTextActive]}>Public Reply</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.noteToggleBtn, isInternal && styles.noteToggleBtnActiveNote]}
+              onPress={() => setIsInternal(true)}
+            >
+              <Text style={[styles.noteToggleText, isInternal && styles.noteToggleTextActive]}>🔒 Internal Note</Text>
+            </TouchableOpacity>
+          </View>
+          
+          <View style={styles.inputTray}>
+            <TextInput
+              style={styles.chatInput}
+              value={reply}
+              onChangeText={setReply}
+              placeholder={isInternal ? "Type private internal note..." : "Type reply to student..."}
+              placeholderTextColor={Colors.textLight}
+              multiline
+            />
+            <TouchableOpacity style={styles.sendBtn} onPress={handleSendReply} disabled={sending || !reply.trim()}>
+              {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.sendBtnText}>Send</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      <Modal
+        visible={showStatusModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowStatusModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Update Status: {statusToUpdate.toUpperCase().replace('_', ' ')}</Text>
+            <Text style={styles.modalLabel}>Add feedback or resolution note for the student:</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={statusNote}
+              onChangeText={setStatusNote}
+              placeholder="Type resolution reason or update message..."
+              placeholderTextColor={Colors.textLight}
+              multiline
+              numberOfLines={4}
+            />
+            <View style={styles.modalBtns}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnCancel]}
+                onPress={() => setShowStatusModal(false)}
+              >
+                <Text style={styles.modalBtnTextCancel}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnConfirm]}
+                onPress={submitStatusUpdate}
+              >
+                <Text style={styles.modalBtnTextConfirm}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root:        { flex: 1, backgroundColor: Colors.bg },
+  center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText:   { color: Colors.danger, fontSize: Typography.sizes.base, fontWeight: Typography.weights.bold },
+  cardHeader:  { backgroundColor: Colors.card, paddingHorizontal: Spacing.base, paddingTop: 40, paddingBottom: Spacing.sm, borderBottomWidth: 1, borderColor: Colors.border, ...Shadow.sm },
+  backBtn:     { marginBottom: Spacing.xs },
+  backText:    { color: Colors.primary, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold },
+  titleRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  ticketNum:   { fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, color: Colors.primary },
+  statusBadge: { borderRadius: Radius.full, paddingHorizontal: 12, paddingVertical: 4 },
+  statusText:  { fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold },
+  scroll:      { padding: Spacing.base, paddingBottom: 30 },
+  summaryCard: { backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, ...Shadow.sm, marginBottom: Spacing.lg },
+  summaryTitle:{ fontSize: Typography.sizes.base, fontWeight: Typography.weights.bold, color: Colors.text, marginBottom: 4 },
+  summaryDept: { fontSize: Typography.sizes.sm, color: Colors.primary, fontWeight: Typography.weights.semibold, marginBottom: Spacing.sm },
+  summaryDesc: { fontSize: Typography.sizes.base, color: Colors.text, lineHeight: 20, marginBottom: Spacing.md },
+  studentDetailsBox:{ backgroundColor: Colors.inputBg, borderLeftWidth: 3, borderLeftColor: Colors.primary, padding: Spacing.md, borderRadius: Radius.sm, marginVertical: Spacing.sm },
+  sectionHeading:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold, color: Colors.textSecondary, marginBottom: 6 },
+  detailText:  { fontSize: Typography.sizes.sm, color: Colors.text, marginBottom: 4 },
+  attachmentsSection:{ marginTop: Spacing.md, borderTopWidth: 1, borderColor: Colors.border, paddingTop: Spacing.md },
+  attachmentChip:{ backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, padding: Spacing.sm, marginBottom: 6, flexDirection: 'row', alignItems: 'center' },
+  attachmentText:{ fontSize: Typography.sizes.xs, color: Colors.primary, fontWeight: Typography.weights.medium, flex: 1 },
+  threadHeading:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold, color: Colors.textSecondary, marginBottom: Spacing.sm },
+  statusActionShelf:{ backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, ...Shadow.sm, marginBottom: Spacing.lg },
+  statusBtnsRow:{ flexDirection: 'row', gap: 8, justifyContent: 'space-around', flexWrap: 'wrap' },
+  statusBtn:   { flex: 1, minWidth: 100, paddingVertical: 10, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  statusBtnText:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold },
+  closedInfoText:{ fontSize: Typography.sizes.sm, color: Colors.textSecondary, fontStyle: 'italic' },
+  emptyThreadText:{ textAlign: 'center', color: Colors.textLight, fontSize: Typography.sizes.sm, padding: Spacing.xl },
+  messageBubble:{ borderRadius: Radius.lg, padding: Spacing.md, marginBottom: 12, maxWidth: '80%', ...Shadow.sm },
+  messageBubbleMe:{ backgroundColor: Colors.primary, alignSelf: 'flex-end', borderBottomRightRadius: 2 },
+  messageBubbleOther:{ backgroundColor: Colors.card, alignSelf: 'flex-start', borderBottomLeftRadius: 2, borderWidth: 1, borderColor: Colors.border },
+  messageBubbleNote:{ backgroundColor: '#fffde7', borderColor: '#fbc02d', borderWidth: 1, alignSelf: 'center', borderRadius: Radius.md },
+  bubbleHeader:{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4, width: '100%', gap: 10 },
+  bubbleSender:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold, color: Colors.primary },
+  bubbleRole:  { fontSize: 9, fontWeight: Typography.weights.semibold, color: Colors.textLight },
+  bubbleText:  { fontSize: Typography.sizes.sm, color: Colors.text, lineHeight: 18 },
+  bubbleTime:  { fontSize: 9, color: Colors.textLight, alignSelf: 'flex-end', marginTop: 4 },
+  inputTrayContainer:{ backgroundColor: Colors.card, borderTopWidth: 1, borderColor: Colors.border },
+  toggleRow:   { flexDirection: 'row', borderBottomWidth: 1, borderColor: Colors.border, padding: 4 },
+  noteToggleBtn:{ flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: Radius.sm },
+  noteToggleBtnActive:{ backgroundColor: Colors.inputBg },
+  noteToggleBtnActiveNote:{ backgroundColor: '#fffde7' },
+  noteToggleText:{ fontSize: 11, fontWeight: Typography.weights.bold, color: Colors.textSecondary },
+  noteToggleTextActive:{ color: Colors.primary },
+  inputTray:   { flexDirection: 'row', paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, alignItems: 'center' },
+  chatInput:   { flex: 1, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.full, paddingHorizontal: Spacing.md, paddingVertical: 10, fontSize: Typography.sizes.sm, color: Colors.text, maxHeight: 80 },
+  sendBtn:     { backgroundColor: Colors.primary, borderRadius: Radius.full, paddingHorizontal: Spacing.lg, paddingVertical: 10, marginLeft: Spacing.sm },
+  sendBtnText: { color: '#fff', fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: Spacing.lg },
+  modalContent: { backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.lg, width: '100%', maxWidth: 400, ...Shadow.md },
+  modalTitle:   { fontSize: Typography.sizes.base, fontWeight: Typography.weights.bold, color: Colors.text, marginBottom: Spacing.sm },
+  modalLabel:   { fontSize: Typography.sizes.sm, color: Colors.textSecondary, marginBottom: Spacing.md },
+  modalInput:   { backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, padding: Spacing.md, fontSize: Typography.sizes.sm, color: Colors.text, height: 100, textAlignVertical: 'top', marginBottom: Spacing.lg },
+  modalBtns:    { flexDirection: 'row', gap: 12, justifyContent: 'flex-end' },
+  modalBtn:     { paddingHorizontal: 16, paddingVertical: 10, borderRadius: Radius.md, minWidth: 80, alignItems: 'center' },
+  modalBtnCancel:{ backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border },
+  modalBtnConfirm:{ backgroundColor: Colors.primary },
+  modalBtnTextCancel:{ color: Colors.textSecondary, fontWeight: Typography.weights.semibold, fontSize: Typography.sizes.sm },
+  modalBtnTextConfirm:{ color: '#fff', fontWeight: Typography.weights.bold, fontSize: Typography.sizes.sm },
+});

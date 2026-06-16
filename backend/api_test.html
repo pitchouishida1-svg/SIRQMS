@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>API Test - GetUsers</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        pre { background: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; }
+        .success { color: green; }
+        .error { color: red; }
+        .warning { color: orange; }
+        button { padding: 10px 20px; margin: 10px 0; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Backend API Test - GetUsers</h1>
+    
+    <button onclick="testAPI()">Test GetUsers API</button>
+    <button onclick="clearResults()">Clear Results</button>
+    
+    <div id="results"></div>
+    
+    <script>
+        async function testAPI() {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const response = await fetch('http://192.168.11.24/sirqms/backend/api/admin/users', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': 'Bearer ' + (localStorage.getItem('token') || ''),
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                let html = '<h2>API Response</h2>';
+                
+                if (!data.success) {
+                    html += '<p class="error">❌ API Error: ' + data.message + '</p>';
+                    resultsDiv.innerHTML = html;
+                    return;
+                }
+                
+                const users = data.data.users || [];
+                html += '<p class="success">✅ Success! Got ' + users.length + ' users</p>';
+                
+                if (users.length === 0) {
+                    html += '<p class="warning">⚠️ No users found</p>';
+                    resultsDiv.innerHTML = html;
+                    return;
+                }
+                
+                const firstUser = users[0];
+                const keys = Object.keys(firstUser);
+                
+                html += '<h3>First User Structure</h3>';
+                html += '<p>Keys (' + keys.length + '): ' + keys.join(', ') + '</p>';
+                
+                html += '<h3>First User Data</h3>';
+                html += '<pre>' + JSON.stringify(firstUser, null, 2) + '</pre>';
+                
+                html += '<h3>🏫 School Fields Check</h3>';
+                html += '<ul>';
+                html += '<li>school_id: ' + (firstUser['school_id'] !== undefined ? '<span class="success">✅ ' + firstUser['school_id'] + '</span>' : '<span class="error">❌ MISSING</span>') + '</li>';
+                html += '<li>school_name_en: ' + (firstUser['school_name_en'] !== undefined ? '<span class="success">✅ ' + firstUser['school_name_en'] + '</span>' : '<span class="error">❌ MISSING</span>') + '</li>';
+                html += '<li>school_name_fr: ' + (firstUser['school_name_fr'] !== undefined ? '<span class="success">✅ ' + firstUser['school_name_fr'] + '</span>' : '<span class="error">❌ MISSING</span>') + '</li>';
+                html += '<li>school_code: ' + (firstUser['school_code'] !== undefined ? '<span class="success">✅ ' + firstUser['school_code'] + '</span>' : '<span class="error">❌ MISSING</span>') + '</li>';
+                html += '<li>school_logo_url: ' + (firstUser['school_logo_url'] !== undefined ? '<span class="success">✅ Present</span>' : '<span class="error">❌ MISSING</span>') + '</li>';
+                html += '</ul>';
+                
+                resultsDiv.innerHTML = html;
+                
+            } catch (error) {
+                resultsDiv.innerHTML = '<p class="error">❌ Error: ' + error.message + '</p>';
+            }
+        }
+        
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+        
+        // Auto-test on page load
+        window.addEventListener('load', () => {
+            setTimeout(testAPI, 500);
+        });
+    </script>
+</body>
+</html>
