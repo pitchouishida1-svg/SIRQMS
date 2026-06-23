@@ -189,6 +189,10 @@ try {
     // PROFILE
     if ($segments[0] === 'profile') {
         $ac = new AdminController();
+        if (isset($segments[1]) && $segments[1] === 'picture' && $method === 'POST') {
+            $ac->updateProfilePicture($user);
+            exit;
+        }
         match ($method) {
             'GET' => $ac->getProfile($user),
             'PUT' => $ac->updateProfile($user),

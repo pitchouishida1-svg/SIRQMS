@@ -95,7 +95,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
 
   const handleSubmit = async () => {
     if (!selectedDept || !selectedCat || !title.trim() || !description.trim()) {
-      Alert.alert(t('error') || 'Error', 'Please fill in all required fields');
+      Alert.alert(t('error') || 'Error', currentLang === 'fr' ? 'Veuillez remplir tous les champs obligatoires' : 'Please fill in all required fields');
       return;
     }
 
@@ -133,20 +133,22 @@ export default function SubmitTicketScreen({ navigation }: any) {
             });
           } catch (fileErr) {
             console.error('File upload failed', fileErr);
-            Alert.alert('Warning', 'Ticket submitted, but attachment upload failed.');
+            Alert.alert(currentLang === 'fr' ? 'Avertissement' : 'Warning', currentLang === 'fr' ? 'Ticket soumis, mais l\'envoi de la pièce jointe a échoué.' : 'Ticket submitted, but attachment upload failed.');
           }
         }
 
         Alert.alert(
-          'Success', 
-          `Ticket ${res.data.data.ticket?.ticket_number || ''} submitted successfully!`,
+          t('success') || 'Success', 
+          currentLang === 'fr' 
+            ? `Ticket ${res.data.data.ticket?.ticket_number || ''} soumis avec succès !`
+            : `Ticket ${res.data.data.ticket?.ticket_number || ''} submitted successfully!`,
           [{ text: 'OK', onPress: () => navigation.navigate('Dashboard') }]
         );
       } else {
-        Alert.alert('Error', res.data.message || 'Submission failed');
+        Alert.alert(t('error') || 'Error', res.data.message || (currentLang === 'fr' ? 'Échec de la soumission' : 'Submission failed'));
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Network error');
+      Alert.alert(t('error') || 'Error', e.response?.data?.message || t('err_network') || 'Network error');
     } finally {
       setSubmitting(false);
     }
@@ -157,23 +159,23 @@ export default function SubmitTicketScreen({ navigation }: any) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.backText}>← Back</Text>
+            <Text style={styles.backText}>← {t('back') || 'Back'}</Text>
           </TouchableOpacity>
-          <Text style={styles.title}>Submit New Ticket</Text>
-          <Text style={styles.subtitle}>Fill in details to open a request or complaint</Text>
+          <Text style={styles.title}>{t('submit_new_ticket_title') || 'Submit New Ticket'}</Text>
+          <Text style={styles.subtitle}>{t('submit_ticket_subtitle') || 'Fill in details to open a request or complaint'}</Text>
         </View>
 
         <View style={styles.card}>
           {/* Ticket Type */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Ticket Type *</Text>
+            <Text style={styles.label}>{t('ticket_type_label') || 'Ticket Type *'}</Text>
             <View style={styles.toggleRow}>
               <TouchableOpacity
                 style={[styles.toggleBtn, ticketType === 'request' && styles.toggleActive]}
                 onPress={() => setTicketType('request')}
               >
                 <Text style={[styles.toggleBtnText, ticketType === 'request' && styles.toggleBtnTextActive]}>
-                  📝 Request (Requête)
+                  {t('request_label') || '📝 Request (Requête)'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -181,7 +183,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
                 onPress={() => setTicketType('complaint')}
               >
                 <Text style={[styles.toggleBtnText, ticketType === 'complaint' && styles.toggleBtnTextActiveDanger]}>
-                  ⚠️ Complaint (Plainte)
+                  {t('complaint_label') || '⚠️ Complaint (Plainte)'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -189,7 +191,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
 
           {/* Department Selection */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Target Department *</Text>
+            <Text style={styles.label}>{t('target_department') || 'Target Department *'}</Text>
             {loadingDepts ? (
               <ActivityIndicator color={Colors.primary} />
             ) : (
@@ -212,11 +214,11 @@ export default function SubmitTicketScreen({ navigation }: any) {
           {/* Category Selection */}
           {selectedDept !== null && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Category *</Text>
+              <Text style={styles.label}>{t('category_label') || 'Category *'}</Text>
               {loadingCats ? (
                 <ActivityIndicator color={Colors.primary} />
               ) : categories.length === 0 ? (
-                <Text style={styles.emptyText}>No categories found for this department</Text>
+                <Text style={styles.emptyText}>{t('no_categories') || 'No categories found for this department'}</Text>
               ) : (
                 <View style={styles.chipsContainer}>
                   {categories
@@ -239,7 +241,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
 
           {/* Priority */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Priority Level</Text>
+            <Text style={styles.label}>{t('priority_level') || 'Priority Level'}</Text>
             <View style={styles.toggleRow}>
               {(['low', 'medium', 'high'] as const).map((pri) => (
                 <TouchableOpacity
@@ -252,7 +254,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
                   onPress={() => setPriority(pri)}
                 >
                   <Text style={[styles.toggleBtnText, priority === pri && styles.toggleBtnTextActive]}>
-                    {pri.toUpperCase()}
+                    {t(`priority_${pri}`) || pri.toUpperCase()}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -261,24 +263,24 @@ export default function SubmitTicketScreen({ navigation }: any) {
 
           {/* Title */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Subject / Title *</Text>
+            <Text style={styles.label}>{t('subject_title') || 'Subject / Title *'}</Text>
             <TextInput
               style={styles.input}
               value={title}
               onChangeText={setTitle}
-              placeholder="Brief summary of your inquiry"
+              placeholder={t('subject_placeholder') || 'Brief summary of your inquiry'}
               placeholderTextColor={Colors.textLight}
             />
           </View>
 
           {/* Description */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Detailed Description *</Text>
+            <Text style={styles.label}>{t('detailed_description') || 'Detailed Description *'}</Text>
             <TextInput
               style={[styles.input, styles.textArea]}
               value={description}
               onChangeText={setDescription}
-              placeholder="Describe your issue or request in detail..."
+              placeholder={t('description_placeholder') || 'Describe your issue or request in detail...'}
               placeholderTextColor={Colors.textLight}
               multiline
               numberOfLines={5}
@@ -288,9 +290,9 @@ export default function SubmitTicketScreen({ navigation }: any) {
 
           {/* File Upload */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Attach Supporting Document (Optional, Max 10MB)</Text>
+            <Text style={styles.label}>{t('attach_document') || 'Attach Supporting Document (Optional, Max 10MB)'}</Text>
             <TouchableOpacity style={styles.fileBtn} onPress={handleSelectFile}>
-              <Text style={styles.fileBtnText}>📎 {selectedFile ? 'Change File' : 'Select PDF or Image'}</Text>
+              <Text style={styles.fileBtnText}>📎 {selectedFile ? (t('change_file') || 'Change File') : (t('select_file') || 'Select PDF or Image')}</Text>
             </TouchableOpacity>
             {selectedFile && (
               <View style={styles.fileRow}>
@@ -311,7 +313,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.submitBtnText}>Submit Ticket</Text>
+              <Text style={styles.submitBtnText}>{t('submit_ticket') || 'Submit Ticket'}</Text>
             )}
           </TouchableOpacity>
         </View>

@@ -3,6 +3,7 @@ import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Modal
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import api, { BASE_URL } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
@@ -17,6 +18,8 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
 export default function StaffTicketDetailScreen({ route, navigation }: any) {
   const { ticketId } = route.params;
   const currentUser = useAuthStore((s) => s.user);
+  const { t, i18n } = useTranslation();
+  const isFr = i18n.language.startsWith('fr');
 
   const [ticket, setTicket] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -37,7 +40,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
         setTicket(res.data.data.ticket || res.data.data);
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Failed to load ticket details');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
     } finally {
       setLoading(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
@@ -62,7 +65,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
         await loadTicket();
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Failed to send reply');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
     } finally {
       setSending(false);
     }
@@ -83,11 +86,11 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
         message: statusNote.trim() || `Status updated to ${statusToUpdate}`
       });
       if (res.data.success) {
-        Alert.alert('Success', 'Status updated successfully');
+        Alert.alert(t('success'), t('ticket_status') + ' ' + t('ticket_updated'));
         await loadTicket();
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Failed to update status');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
     } finally {
       setStatusLoading(false);
     }
@@ -104,7 +107,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
   if (!ticket) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>Ticket not found.</Text>
+        <Text style={styles.errorText}>{t('ticket_not_found')}</Text>
       </View>
     );
   }
@@ -116,13 +119,13 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
       {/* Header */}
       <View style={styles.cardHeader}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back to Inbox</Text>
+          <Text style={styles.backText}>← {t('inbox')}</Text>
         </TouchableOpacity>
         <View style={styles.titleRow}>
           <Text style={styles.ticketNum}>{ticket.ticket_number}</Text>
           <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
             <Text style={[styles.statusText, { color: sc.text }]}>
-              {ticket.status.toUpperCase()}
+              {t('status_' + ticket.status).toUpperCase()}
             </Text>
           </View>
         </View>
@@ -132,21 +135,21 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
         {/* Ticket Summary Card */}
         <View style={styles.summaryCard}>
           <Text style={styles.summaryTitle}>{ticket.title}</Text>
-          <Text style={styles.summaryDept}>🏢 Category: {ticket.cat_name_en}</Text>
+          <Text style={styles.summaryDept}>🏢 {t('category_colon')} {isFr ? (ticket.cat_name_fr || ticket.cat_name_en) : ticket.cat_name_en}</Text>
           <Text style={styles.summaryDesc}>{ticket.description}</Text>
 
           {/* Student Profile Info */}
           <View style={styles.studentDetailsBox}>
-            <Text style={styles.sectionHeading}>Student Information</Text>
-            <Text style={styles.detailText}>👤 Name: {ticket.student_name}</Text>
-            <Text style={styles.detailText}>✉️ Email: {ticket.student_email}</Text>
-            <Text style={styles.detailText}>🆔 Matricule: {ticket.student_id || 'N/A'}</Text>
+            <Text style={styles.sectionHeading}>{t('student_information')}</Text>
+            <Text style={styles.detailText}>👤 {t('name')}: {ticket.student_name}</Text>
+            <Text style={styles.detailText}>✉️ {t('email')}: {ticket.student_email}</Text>
+            <Text style={styles.detailText}>🆔 {t('student_id')}: {ticket.student_id || 'N/A'}</Text>
           </View>
 
           {/* Attachments */}
           {ticket.attachments && ticket.attachments.length > 0 && (
             <View style={styles.attachmentsSection}>
-              <Text style={styles.sectionHeading}>Student Attachments</Text>
+              <Text style={styles.sectionHeading}>{t('student_attachments')}</Text>
               {ticket.attachments.map((att: any) => (
                 <TouchableOpacity
                   key={att.id}
@@ -154,7 +157,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
                   onPress={() => {
                     const rootUrl = BASE_URL.replace('/api', '');
                     const url = `${rootUrl}/${att.file_path}`;
-                    Linking.openURL(url).catch((err) => Alert.alert('Error', 'Cannot open file URL'));
+                    Linking.openURL(url).catch((err) => Alert.alert(t('error'), isFr ? 'Impossible d\'ouvrir l\'URL du fichier' : 'Cannot open file URL'));
                   }}
                 >
                   <Text style={styles.attachmentText} numberOfLines={1}>
@@ -167,7 +170,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
         </View>
 
         {/* Change Status Action Shelf */}
-        <Text style={styles.threadHeading}>Actions</Text>
+        <Text style={styles.threadHeading}>{t('actions')}</Text>
         <View style={styles.statusActionShelf}>
           {statusLoading ? (
             <ActivityIndicator color={Colors.primary} />
@@ -175,30 +178,30 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
             <View style={styles.statusBtnsRow}>
               {ticket.status !== 'in_progress' && ticket.status !== 'resolved' && ticket.status !== 'rejected' && (
                 <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#e3f2fd' }]} onPress={() => handleUpdateStatus('in_progress')}>
-                  <Text style={[styles.statusBtnText, { color: '#0d47a1' }]}>Start Progress</Text>
+                  <Text style={[styles.statusBtnText, { color: '#0d47a1' }]}>{t('status_in_progress')}</Text>
                 </TouchableOpacity>
               )}
               {ticket.status !== 'resolved' && ticket.status !== 'rejected' && (
                 <>
                   <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#e8f5e9' }]} onPress={() => handleUpdateStatus('resolved')}>
-                    <Text style={[styles.statusBtnText, { color: '#1b5e20' }]}>Resolve</Text>
+                    <Text style={[styles.statusBtnText, { color: '#1b5e20' }]}>{t('status_resolved')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.statusBtn, { backgroundColor: '#fce4ec' }]} onPress={() => handleUpdateStatus('rejected')}>
-                    <Text style={[styles.statusBtnText, { color: '#880e4f' }]}>Reject</Text>
+                    <Text style={[styles.statusBtnText, { color: '#880e4f' }]}>{t('status_rejected')}</Text>
                   </TouchableOpacity>
                 </>
               )}
               {(ticket.status === 'resolved' || ticket.status === 'rejected') && (
-                <Text style={styles.closedInfoText}>Ticket is resolved and closed.</Text>
+                <Text style={styles.closedInfoText}>{t('ticket_closed_info')}</Text>
               )}
             </View>
           )}
         </View>
 
         {/* Message Thread */}
-        <Text style={styles.threadHeading}>Communication Thread</Text>
+        <Text style={styles.threadHeading}>{t('communication_thread')}</Text>
         {ticket.messages && ticket.messages.length === 0 ? (
-          <Text style={styles.emptyThreadText}>No conversation history yet.</Text>
+          <Text style={styles.emptyThreadText}>{t('no_conversation')}</Text>
         ) : (
           ticket.messages?.map((msg: any) => {
             const isMe = msg.sender_id === currentUser?.id;
@@ -214,7 +217,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
               >
                 <View style={styles.bubbleHeader}>
                   <Text style={[styles.bubbleSender, isMe && { color: Colors.accent }]}>
-                    {isMe ? 'You' : msg.sender_name} {isNote && '(INTERNAL NOTE)'}
+                    {isMe ? t('you') : msg.sender_name} {isNote && ` ${t('internal_note_caps')}`}
                   </Text>
                   <Text style={styles.bubbleRole}>
                     {isMe ? 'Staff' : msg.sender_role.toUpperCase()}
@@ -239,13 +242,13 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
               style={[styles.noteToggleBtn, !isInternal && styles.noteToggleBtnActive]}
               onPress={() => setIsInternal(false)}
             >
-              <Text style={[styles.noteToggleText, !isInternal && styles.noteToggleTextActive]}>Public Reply</Text>
+              <Text style={[styles.noteToggleText, !isInternal && styles.noteToggleTextActive]}>{t('send_message')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.noteToggleBtn, isInternal && styles.noteToggleBtnActiveNote]}
               onPress={() => setIsInternal(true)}
             >
-              <Text style={[styles.noteToggleText, isInternal && styles.noteToggleTextActive]}>🔒 Internal Note</Text>
+              <Text style={[styles.noteToggleText, isInternal && styles.noteToggleTextActive]}>🔒 {t('internal_note')}</Text>
             </TouchableOpacity>
           </View>
           
@@ -254,12 +257,12 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
               style={styles.chatInput}
               value={reply}
               onChangeText={setReply}
-              placeholder={isInternal ? "Type private internal note..." : "Type reply to student..."}
+              placeholder={isInternal ? t('write_message') : t('type_your_message')}
               placeholderTextColor={Colors.textLight}
               multiline
             />
             <TouchableOpacity style={styles.sendBtn} onPress={handleSendReply} disabled={sending || !reply.trim()}>
-              {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.sendBtnText}>Send</Text>}
+              {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.sendBtnText}>{t('send')}</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -273,13 +276,13 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Update Status: {statusToUpdate.toUpperCase().replace('_', ' ')}</Text>
-            <Text style={styles.modalLabel}>Add feedback or resolution note for the student:</Text>
+            <Text style={styles.modalTitle}>{t('status_update_title', { status: t('status_' + statusToUpdate).toUpperCase() })}</Text>
+            <Text style={styles.modalLabel}>{t('status_update_label')}</Text>
             <TextInput
               style={styles.modalInput}
               value={statusNote}
               onChangeText={setStatusNote}
-              placeholder="Type resolution reason or update message..."
+              placeholder={t('status_update_placeholder')}
               placeholderTextColor={Colors.textLight}
               multiline
               numberOfLines={4}
@@ -289,13 +292,13 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
                 style={[styles.modalBtn, styles.modalBtnCancel]}
                 onPress={() => setShowStatusModal(false)}
               >
-                <Text style={styles.modalBtnTextCancel}>Cancel</Text>
+                <Text style={styles.modalBtnTextCancel}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnConfirm]}
                 onPress={submitStatusUpdate}
               >
-                <Text style={styles.modalBtnTextConfirm}>Confirm</Text>
+                <Text style={styles.modalBtnTextConfirm}>{t('confirm')}</Text>
               </TouchableOpacity>
             </View>
           </View>

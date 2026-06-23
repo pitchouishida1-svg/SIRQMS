@@ -3,6 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
   ActivityIndicator, RefreshControl, Dimensions, FlatList
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { confirmLogout, logoutCurrentUser } from '../../services/auth';
@@ -36,6 +37,7 @@ const StatCard = ({ label, value, color }: { label: string; value: number | stri
 );
 
 export default function AdminDashboard({ navigation }: any) {
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
@@ -74,6 +76,7 @@ export default function AdminDashboard({ navigation }: any) {
     );
   }
 
+  const isFr = i18n.language.startsWith('fr');
   const byStatus = data?.by_status || { pending: 0, in_progress: 0, resolved: 0, rejected: 0 };
   const byDept = data?.by_department || [];
 
@@ -102,69 +105,69 @@ export default function AdminDashboard({ navigation }: any) {
         </View>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.roleText}>SYSTEM ADMINISTRATOR</Text>
+            <Text style={styles.roleText}>{t('system_administrator')}</Text>
             <Text style={styles.userName}>{user?.first_name} {user?.last_name}</Text>
             <Text style={styles.emailText}>{user?.email}</Text>
           </View>
           <TouchableOpacity style={styles.logoutBtn} onPress={() => confirmLogout(logoutCurrentUser)}>
-            <Text style={styles.logoutText}>Logout</Text>
+            <Text style={styles.logoutText}>{t('logout')}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* Main stats */}
       <View style={styles.statsGrid}>
-        <StatCard label="Total Submissions" value={data?.total_tickets ?? 0} color={Colors.primary} />
-        <StatCard label="Pending Approval" value={byStatus.pending} color="#e65100" />
-        <StatCard label="In Action" value={byStatus.in_progress} color="#0d47a1" />
-        <StatCard label="Resolved Tickets" value={byStatus.resolved} color="#1b5e20" />
+        <StatCard label={t('total_submissions')} value={data?.total_tickets ?? 0} color={Colors.primary} />
+        <StatCard label={t('pending_approval')} value={byStatus.pending} color="#e65100" />
+        <StatCard label={t('in_action')} value={byStatus.in_progress} color="#0d47a1" />
+        <StatCard label={t('resolved_label')} value={byStatus.resolved} color="#1b5e20" />
       </View>
 
       {/* Administrative KPIs */}
       <View style={styles.row}>
         <View style={[styles.kpiCard, { flex: 1, marginRight: 8 }]}>
-          <Text style={styles.kpiValue}>{data?.avg_resolution_hours ?? 0} hrs</Text>
-          <Text style={styles.kpiLabel}>Avg Response Latency</Text>
+          <Text style={styles.kpiValue}>{data?.avg_resolution_hours ?? 0} {t('hours')}</Text>
+          <Text style={styles.kpiLabel}>{t('avg_response_latency')}</Text>
         </View>
         <View style={[styles.kpiCard, { flex: 1, marginLeft: 8 }]}>
           <Text style={styles.kpiValue}>{data?.resolution_rate ?? 0}%</Text>
-          <Text style={styles.kpiLabel}>SLA Success Rate</Text>
+          <Text style={styles.kpiLabel}>{t('sla_success_rate')}</Text>
         </View>
       </View>
 
       {/* Operations Panel */}
-      <Text style={styles.sectionTitle}>Operations Panel</Text>
+      <Text style={styles.sectionTitle}>{t('operations_panel')}</Text>
       <View style={styles.actionsRow}>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('AdminUsers')}>
           <Text style={styles.actionIcon}>👥</Text>
-          <Text style={styles.actionLabel}>Manage Users</Text>
+          <Text style={styles.actionLabel}>{t('manage_users')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffReports')}>
           <Text style={styles.actionIcon}>📊</Text>
-          <Text style={styles.actionLabel}>System Reports</Text>
+          <Text style={styles.actionLabel}>{t('system_reports')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('Profile')}>
           <Text style={styles.actionIcon}>👤</Text>
-          <Text style={styles.actionLabel}>Admin Profile</Text>
+          <Text style={styles.actionLabel}>{t('admin_profile')}</Text>
         </TouchableOpacity>
       </View>
 
       {/* Department Breakdown */}
-      <Text style={styles.sectionTitle}>Department Performance</Text>
+      <Text style={styles.sectionTitle}>{t('department_performance')}</Text>
       <View style={styles.tableCard}>
         <View style={styles.tableHeader}>
-          <Text style={[styles.tableCol, { flex: 2, fontWeight: 'bold' }]}>Department</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>Total</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#e65100' }]}>Pend</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#1b5e20' }]}>Res</Text>
+          <Text style={[styles.tableCol, { flex: 2, fontWeight: 'bold' }]}>{t('department')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>{t('total')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#e65100' }]}>{t('pend')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#1b5e20' }]}>{t('res')}</Text>
         </View>
         {byDept.length === 0 ? (
-          <Text style={styles.emptyTableText}>No department logs found</Text>
+          <Text style={styles.emptyTableText}>{t('no_department_logs')}</Text>
         ) : (
           byDept.map((dept: any, idx: number) => (
             <View key={idx} style={[styles.tableRow, idx % 2 === 1 && { backgroundColor: Colors.inputBg }]}>
               <Text style={[styles.tableCol, { flex: 2, color: Colors.textSecondary }]} numberOfLines={1}>
-                {dept.name_en}
+                {isFr ? (dept.name_fr || dept.name_en) : dept.name_en}
               </Text>
               <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>{dept.total}</Text>
               <Text style={[styles.tableCol, { textAlign: 'center', color: '#e65100' }]}>{dept.pending}</Text>
@@ -174,25 +177,27 @@ export default function AdminDashboard({ navigation }: any) {
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>School Ticket Summary</Text>
+      <Text style={styles.sectionTitle}>{t('school_ticket_summary')}</Text>
       <View style={styles.tableCard}>
         <View style={styles.tableHeader}>
-          <Text style={[styles.tableCol, { flex: 2, fontWeight: 'bold' }]}>School</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>Total</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#e65100' }]}>Pend</Text>
-          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#1b5e20' }]}>Res</Text>
+          <Text style={[styles.tableCol, { flex: 2, fontWeight: 'bold' }]}>{t('school_label')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>{t('total')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#e65100' }]}>{t('pend')}</Text>
+          <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold', color: '#1b5e20' }]}>{t('res')}</Text>
         </View>
         {(data?.by_school || []).length === 0 ? (
-          <Text style={styles.emptyTableText}>No school ticket data available</Text>
+          <Text style={styles.emptyTableText}>{t('no_school_data')}</Text>
         ) : (
           (data.by_school || []).map((school: any, idx: number) => (
-            <View key={idx} style={[styles.tableRow, idx % 2 === 1 && { backgroundColor: Colors.inputBg }]}> 
+            <View key={idx} style={[styles.tableRow, idx % 2 === 1 && { backgroundColor: Colors.inputBg }]}>
               <View style={[styles.tableCol, { flex: 2, flexDirection: 'row', alignItems: 'center' }]}>
                 <Image
                   source={SCHOOL_LOGOS_BY_CODE[school.code?.toUpperCase()] || SCHOOL_LOGOS[school.id] || SCHOOL_LOGOS[1]}
                   style={styles.schoolLogo}
                 />
-                <Text style={{ marginLeft: 12, color: Colors.textSecondary }} numberOfLines={1}>{school.name_en}</Text>
+                <Text style={{ marginLeft: 12, color: Colors.textSecondary }} numberOfLines={1}>
+                  {isFr ? (school.name_fr || school.name_en) : school.name_en}
+                </Text>
               </View>
               <Text style={[styles.tableCol, { textAlign: 'center', fontWeight: 'bold' }]}>{school.total}</Text>
               <Text style={[styles.tableCol, { textAlign: 'center', color: '#e65100' }]}>{school.pending}</Text>

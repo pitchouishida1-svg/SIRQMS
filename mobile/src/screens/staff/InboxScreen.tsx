@@ -3,6 +3,7 @@ import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, RefreshControl, ScrollView
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
 import { formatDate, formatTime, getTicketAge, getPriorityColor, getPriorityLabel } from '../../utils/dateUtils';
@@ -15,6 +16,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
 };
 
 export default function StaffInboxScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -75,7 +77,7 @@ export default function StaffInboxScreen({ navigation }: any) {
   const renderItem = ({ item }: { item: any }) => {
     const sc = STATUS_COLORS[item.status] || STATUS_COLORS.pending;
     const priorityColor = getPriorityColor(item.priority);
-    const age = getTicketAge(item.created_at, 'en');
+    const age = getTicketAge(item.created_at, i18n.language.startsWith('fr') ? 'fr' : 'en');
     
     return (
       <TouchableOpacity
@@ -89,28 +91,28 @@ export default function StaffInboxScreen({ navigation }: any) {
           </View>
           <View style={[styles.statusBadge, { backgroundColor: sc.bg }]}>
             <Text style={[styles.statusText, { color: sc.text }]}>
-              {item.status.toUpperCase()}
+              {t('status_' + item.status).toUpperCase()}
             </Text>
           </View>
         </View>
 
         <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-        <Text style={styles.studentName}>👤 Student: {item.first_name} {item.last_name}</Text>
-        <Text style={styles.dept}>🏢 Dept: {item.dept_name_en}</Text>
+        <Text style={styles.studentName}>{t('student_label_inbox')} {item.first_name} {item.last_name}</Text>
+        <Text style={styles.dept}>{t('dept_label_inbox')} {i18n.language.startsWith('fr') ? (item.dept_name_fr || item.dept_name_en) : item.dept_name_en}</Text>
 
         <View style={styles.cardFooter}>
           <View style={{ flex: 1 }}>
             <Text style={styles.typeText}>
-              {item.type === 'complaint' ? '⚠️ Complaint' : '📝 Request'}
+              {item.type === 'complaint' ? `⚠️ ${t('type_complaint')}` : `📝 ${t('type_request')}`}
             </Text>
           </View>
           <View style={[styles.priorityBadge, { backgroundColor: priorityColor + '15', borderColor: priorityColor }]}>
             <Text style={[styles.priorityText, { color: priorityColor }]}>
-              {getPriorityLabel(item.priority, 'en')}
+              {t('priority_' + item.priority)}
             </Text>
           </View>
           <Text style={styles.dateText}>
-            {formatDate(item.created_at, 'en')} {formatTime(item.created_at)}
+            {formatDate(item.created_at, i18n.language.startsWith('fr') ? 'fr' : 'en')} {formatTime(item.created_at)}
           </Text>
         </View>
       </TouchableOpacity>
@@ -122,12 +124,12 @@ export default function StaffInboxScreen({ navigation }: any) {
       {/* Header Search */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back to Dashboard</Text>
+          <Text style={styles.backText}>{t('back_to_dashboard')}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Department Ticket Inbox</Text>
+        <Text style={styles.headerTitle}>{t('dept_ticket_inbox')}</Text>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search by student, ticket # or title..."
+          placeholder={t('search_inbox')}
           placeholderTextColor={Colors.textLight}
           value={search}
           onChangeText={setSearch}
@@ -137,14 +139,14 @@ export default function StaffInboxScreen({ navigation }: any) {
       {/* Filters Bar */}
       <View style={styles.filtersBar}>
         <View style={styles.filterSection}>
-          <Text style={styles.filterLabel}>Status:</Text>
+          <Text style={styles.filterLabel}>{t('status_filter')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
             {[
-              { label: 'All', value: '' },
-              { label: 'Pending', value: 'pending' },
-              { label: 'In Progress', value: 'in_progress' },
-              { label: 'Resolved', value: 'resolved' },
-              { label: 'Rejected', value: 'rejected' },
+              { label: t('all'), value: '' },
+              { label: t('status_pending'), value: 'pending' },
+              { label: t('status_in_progress'), value: 'in_progress' },
+              { label: t('status_resolved'), value: 'resolved' },
+              { label: t('status_rejected'), value: 'rejected' },
             ].map((st) => (
               <TouchableOpacity
                 key={st.value}
@@ -160,12 +162,12 @@ export default function StaffInboxScreen({ navigation }: any) {
         </View>
 
         <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: Colors.border, paddingTop: 6, marginTop: 6 }]}>
-          <Text style={styles.filterLabel}>Type:</Text>
+          <Text style={styles.filterLabel}>{t('type_filter')}</Text>
           <View style={styles.typeFilterRow}>
             {[
-              { label: 'All Types', value: '' },
-              { label: 'Requests', value: 'request' },
-              { label: 'Complaints', value: 'complaint' },
+              { label: t('all_types'), value: '' },
+              { label: t('requests'), value: 'request' },
+              { label: t('complaints'), value: 'complaint' },
             ].map((ty) => (
               <TouchableOpacity
                 key={ty.value}
@@ -181,12 +183,12 @@ export default function StaffInboxScreen({ navigation }: any) {
         </View>
 
         <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: Colors.border, paddingTop: 6, marginTop: 6 }]}>
-          <Text style={styles.filterLabel}>Sort:</Text>
+          <Text style={styles.filterLabel}>{t('sort_filter')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
             {[
-              { label: '📅 Newest', value: 'newest' },
-              { label: '📅 Oldest', value: 'oldest' },
-              { label: '⭐ Priority', value: 'priority' },
+              { label: t('sort_newest'), value: 'newest' },
+              { label: t('sort_oldest'), value: 'oldest' },
+              { label: t('sort_priority'), value: 'priority' },
             ].map((sort) => (
               <TouchableOpacity
                 key={sort.value}
@@ -216,7 +218,7 @@ export default function StaffInboxScreen({ navigation }: any) {
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Text style={styles.emptyIcon}>📬</Text>
-              <Text style={styles.emptyText}>No tickets assigned to your department</Text>
+              <Text style={styles.emptyText}>{t('no_dept_tickets')}</Text>
             </View>
           }
         />

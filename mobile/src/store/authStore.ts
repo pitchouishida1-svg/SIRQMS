@@ -23,6 +23,7 @@ export interface User {
     logo_url?: string;
   } | null;
   departments?: { department_id: number; name_en: string; name_fr: string; is_head: number }[];
+  profile_picture_url?: string | null;
 }
 
 interface AuthState {

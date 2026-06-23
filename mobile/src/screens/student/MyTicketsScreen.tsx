@@ -103,7 +103,7 @@ export default function MyTicketsScreen({ navigation }: any) {
         <View style={styles.cardFooter}>
           <View style={{ flex: 1 }}>
             <Text style={styles.typeText}>
-              {item.type === 'complaint' ? '⚠️ Complaint' : '📝 Request'}
+              {item.type === 'complaint' ? `⚠️ ${t('type_complaint') || 'Complaint'}` : `📝 ${t('type_request') || 'Request'}`}
             </Text>
           </View>
           <View style={[styles.priorityBadge, { backgroundColor: priorityColor + '15', borderColor: priorityColor }]}>
@@ -124,13 +124,13 @@ export default function MyTicketsScreen({ navigation }: any) {
       {/* Header / Search */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+          <Text style={styles.backText}>← {t('back') || 'Back'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>My Tickets</Text>
+        <Text style={styles.headerTitle}>{t('my_tickets') || 'My Tickets'}</Text>
         <View style={styles.searchRow}>
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by ticket # or title..."
+            placeholder={t('search_placeholder') || 'Search by ticket # or title...'}
             placeholderTextColor={Colors.textLight}
             value={search}
             onChangeText={setSearch}
@@ -142,11 +142,11 @@ export default function MyTicketsScreen({ navigation }: any) {
       <View style={styles.filterRow}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
-            { label: 'All', value: '' },
-            { label: 'Pending', value: 'pending' },
-            { label: 'In Progress', value: 'in_progress' },
-            { label: 'Resolved', value: 'resolved' },
-            { label: 'Rejected', value: 'rejected' },
+            { label: t('all') || 'All', value: '' },
+            { label: t('status_pending') || 'Pending', value: 'pending' },
+            { label: t('status_in_progress') || 'In Progress', value: 'in_progress' },
+            { label: t('status_resolved') || 'Resolved', value: 'resolved' },
+            { label: t('status_rejected') || 'Rejected', value: 'rejected' },
           ].map((tab) => (
             <TouchableOpacity
               key={tab.value}
@@ -163,12 +163,12 @@ export default function MyTicketsScreen({ navigation }: any) {
 
       {/* Sort Controls */}
       <View style={styles.sortRow}>
-        <Text style={styles.sortLabel}>Sort by:</Text>
+        <Text style={styles.sortLabel}>{t('sort_by') || 'Sort by:'}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: Spacing.base }}>
           {[
-            { label: '📅 Newest', value: 'newest' },
-            { label: '📅 Oldest', value: 'oldest' },
-            { label: '⭐ Priority', value: 'priority' },
+            { label: t('sort_newest') || '📅 Newest', value: 'newest' },
+            { label: t('sort_oldest') || '📅 Oldest', value: 'oldest' },
+            { label: t('sort_priority') || '⭐ Priority', value: 'priority' },
           ].map((sort) => (
             <TouchableOpacity
               key={sort.value}
@@ -197,9 +197,9 @@ export default function MyTicketsScreen({ navigation }: any) {
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Text style={styles.emptyIcon}>📭</Text>
-              <Text style={styles.emptyText}>No tickets found</Text>
+              <Text style={styles.emptyText}>{t('no_tickets') || 'No tickets found'}</Text>
               <TouchableOpacity style={styles.submitBtn} onPress={() => navigation.navigate('SubmitTicket')}>
-                <Text style={styles.submitBtnText}>Submit New Ticket</Text>
+                <Text style={styles.submitBtnText}>{t('submit_new_ticket') || 'Submit New Ticket'}</Text>
               </TouchableOpacity>
             </View>
           }

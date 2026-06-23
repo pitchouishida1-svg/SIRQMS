@@ -22,12 +22,12 @@ const SCHOOL_LOGOS_BY_CODE: Record<string, any> = {
   ISA: SCHOOL_LOGOS[3],
 };
 const logoSource = (src: any) => typeof src === 'string' ? { uri: src } : src;
-const SCHOOL_NAMES_BY_ID: Record<number,string> = {
-  1: 'Higher School of Management',
-  2: 'Higher Institute of Advanced Technology',
-  3: 'Higher Institute of Applied Sciences',
+const SCHOOL_NAMES_BY_ID: Record<number, { en: string; fr: string }> = {
+  1: { en: 'Higher School of Management', fr: 'École Supérieure de Gestion' },
+  2: { en: 'Higher Institute of Advanced Technology', fr: 'Institut Supérieur de Technologie Avancée' },
+  3: { en: 'Higher Institute of Applied Sciences', fr: 'Institut Supérieur des Sciences Appliquées' },
 };
-const SCHOOL_CODES_BY_ID: Record<number,string> = {
+const SCHOOL_CODES_BY_ID: Record<number, string> = {
   1: 'ESG',
   2: 'ISTA',
   3: 'ISA',
@@ -41,7 +41,7 @@ const StatCard = ({ label, value, color, suffix = '' }: { label: string; value: 
 );
 
 export default function StaffDashboard({ navigation }: any) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const clearAuth = useAuthStore((s) => s.clearAuth);
   const updateUser = useAuthStore((s) => s.updateUser);
@@ -95,6 +95,7 @@ export default function StaffDashboard({ navigation }: any) {
     );
   }
 
+  const isFr = i18n.language.startsWith('fr');
   const byStatus = data?.by_status || { pending: 0, in_progress: 0, resolved: 0, rejected: 0 };
   const total = data?.total_tickets || 0;
   const resolvedSchoolId = data?.school?.id || user?.school_id;
@@ -107,15 +108,15 @@ export default function StaffDashboard({ navigation }: any) {
     || user?.school?.logo_url
     || SCHOOL_LOGOS[resolvedSchoolId || 1]
     || SCHOOL_LOGOS[1];
-  const schoolName = data?.school?.name_en
-    || user?.school?.name_en
-    || SCHOOL_NAMES_BY_ID[resolvedSchoolId || 0]
-    || data?.school?.code
-    || user?.school?.code
-    || SCHOOL_CODES_BY_ID[resolvedSchoolId || 0]
-    || 'Unassigned School';
+  const schoolNameObj = SCHOOL_NAMES_BY_ID[resolvedSchoolId || 0];
+  const schoolName = isFr
+    ? (data?.school?.name_fr || user?.school?.name_fr || schoolNameObj?.fr || data?.school?.name_en || user?.school?.name_en || t('unassigned'))
+    : (data?.school?.name_en || user?.school?.name_en || schoolNameObj?.en || data?.school?.code || user?.school?.code || SCHOOL_CODES_BY_ID[resolvedSchoolId || 0] || t('unassigned'));
   const staffDepartments = data?.departments || user?.departments || [];
-  const departmentNames = staffDepartments.map((d: any) => d.name_en).filter(Boolean).join(', ') || 'Unassigned Department';
+  const departmentNames = staffDepartments
+    .map((d: any) => isFr ? (d.name_fr || d.name_en) : d.name_en)
+    .filter(Boolean)
+    .join(', ') || t('unassigned');
 
   return (
     <ScrollView
@@ -129,16 +130,16 @@ export default function StaffDashboard({ navigation }: any) {
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             <Image source={logoSource(schoolLogoUri)} style={styles.schoolHeaderLogo} />
             <View style={{ marginLeft: 12, flex: 1 }}>
-              <Text style={styles.roleText}>DEPARTMENT STAFF PORTAL</Text>
+              <Text style={styles.roleText}>{t('staff_portal')}</Text>
               <Text style={styles.userName} numberOfLines={1}>{user?.first_name} {user?.last_name}</Text>
               <Text style={styles.emailText} numberOfLines={1}>{user?.email}</Text>
-              <Text style={styles.emailText} numberOfLines={1}>Department: {departmentNames}</Text>
-              <Text style={styles.emailText} numberOfLines={1}>School: {schoolName}</Text>
+              <Text style={styles.emailText} numberOfLines={1}>{t('dept_label_staff')} {departmentNames}</Text>
+              <Text style={styles.emailText} numberOfLines={1}>{t('school_label_staff')} {schoolName}</Text>
             </View>
           </View>
           <View style={styles.headerRightContainer}>
             <TouchableOpacity style={styles.logoutBtn} onPress={() => confirmLogout(handleLogout)}>
-              <Text style={styles.logoutText}>Logout</Text>
+              <Text style={styles.logoutText}>{t('logout')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -146,46 +147,46 @@ export default function StaffDashboard({ navigation }: any) {
 
       {/* Main Stats Grid */}
       <View style={styles.statsGrid}>
-        <StatCard label="Total Tickets" value={total} color={Colors.primary} />
-        <StatCard label="Pending" value={byStatus.pending} color="#e65100" />
-        <StatCard label="In Progress" value={byStatus.in_progress} color="#0d47a1" />
-        <StatCard label="Resolved" value={byStatus.resolved} color="#1b5e20" />
+        <StatCard label={t('total_tickets')} value={total} color={Colors.primary} />
+        <StatCard label={t('pending_tickets')} value={byStatus.pending} color="#e65100" />
+        <StatCard label={t('in_progress_tickets')} value={byStatus.in_progress} color="#0d47a1" />
+        <StatCard label={t('resolved_tickets')} value={byStatus.resolved} color="#1b5e20" />
       </View>
 
       {/* Performance Cards */}
       <View style={styles.row}>
         <View style={[styles.perfCard, { flex: 1, marginRight: 8 }]}>
           <Text style={styles.perfVal}>{data?.avg_resolution_hours ?? 0}h</Text>
-          <Text style={styles.perfLabel}>Avg Resolution Time</Text>
+          <Text style={styles.perfLabel}>{t('avg_resolution_time_short')}</Text>
         </View>
         <View style={[styles.perfCard, { flex: 1, marginLeft: 8 }]}>
           <Text style={styles.perfVal}>{data?.resolution_rate ?? 0}%</Text>
-          <Text style={styles.perfLabel}>Resolution Rate</Text>
+          <Text style={styles.perfLabel}>{t('resolution_rate')}</Text>
         </View>
       </View>
 
       {/* Quick Navigation Actions */}
-      <Text style={styles.sectionTitle}>Management Console</Text>
+      <Text style={styles.sectionTitle}>{t('management_console')}</Text>
       <View style={styles.actionsRow}>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffInbox')}>
           <Text style={styles.actionIcon}>📥</Text>
-          <Text style={styles.actionLabel}>View Inbox</Text>
+          <Text style={styles.actionLabel}>{t('view_inbox')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffReports')}>
           <Text style={styles.actionIcon}>📊</Text>
-          <Text style={styles.actionLabel}>Generate Reports</Text>
+          <Text style={styles.actionLabel}>{t('generate_reports')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('Profile')}>
           <Text style={styles.actionIcon}>👤</Text>
-          <Text style={styles.actionLabel}>Profile Settings</Text>
+          <Text style={styles.actionLabel}>{t('profile_settings')}</Text>
         </TouchableOpacity>
       </View>
 
       {/* Recent Activity Log */}
-      <Text style={styles.sectionTitle}>Recent Student Activity</Text>
+      <Text style={styles.sectionTitle}>{t('recent_activity')}</Text>
       {(!data?.recent_activity || data.recent_activity.length === 0) ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>No recent ticket activity</Text>
+          <Text style={styles.emptyText}>{t('no_recent_activity')}</Text>
         </View>
       ) : (
         data.recent_activity.map((act: any, idx: number) => (
@@ -193,7 +194,15 @@ export default function StaffDashboard({ navigation }: any) {
             <View style={styles.actDot} />
             <View style={styles.actInfo}>
               <Text style={styles.actText}>
-                Student <Text style={styles.bold}>{act.student_name}</Text>'s ticket <Text style={styles.bold}>{act.ticket_number}</Text> status updated to <Text style={[styles.bold, { color: Colors.primary }]}>{act.status.toUpperCase()}</Text>
+                {isFr ? (
+                  <>
+                    Le statut du ticket <Text style={styles.bold}>{act.ticket_number}</Text> de l'étudiant <Text style={styles.bold}>{act.student_name}</Text> a été mis à jour en <Text style={[styles.bold, { color: Colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
+                  </>
+                ) : (
+                  <>
+                    Student <Text style={styles.bold}>{act.student_name}</Text>'s ticket <Text style={styles.bold}>{act.ticket_number}</Text> status updated to <Text style={[styles.bold, { color: Colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
+                  </>
+                )}
               </Text>
               <Text style={styles.actTime}>{new Date(act.updated_at).toLocaleString()}</Text>
             </View>

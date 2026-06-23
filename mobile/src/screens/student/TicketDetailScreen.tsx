@@ -37,7 +37,7 @@ export default function TicketDetailScreen({ route, navigation }: any) {
         setTicket(res.data.data.ticket || res.data.data);
       }
     } catch (e: any) {
-      Alert.alert(t('error') || 'Error', e.response?.data?.message || 'Failed to load ticket details');
+      Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? 'Échec du chargement des détails du ticket' : 'Failed to load ticket details'));
     } finally {
       setLoading(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
@@ -60,7 +60,7 @@ export default function TicketDetailScreen({ route, navigation }: any) {
         await loadTicket();
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Failed to send message');
+      Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? 'Échec de l\'envoi du message' : 'Failed to send message'));
     } finally {
       setSending(false);
     }
@@ -92,35 +92,35 @@ export default function TicketDetailScreen({ route, navigation }: any) {
             headers: { 'Content-Type': 'multipart/form-data' }
           });
           if (res.data.success) {
-            Alert.alert('Success', 'Attachment uploaded successfully');
+            Alert.alert(t('success') || 'Success', currentLang === 'fr' ? 'Pièce jointe envoyée avec succès' : 'Attachment uploaded successfully');
             await loadTicket();
           }
         } catch (e: any) {
-          Alert.alert('Error', e.response?.data?.message || 'Failed to upload attachment');
+          Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? 'Échec de l\'envoi de la pièce jointe' : 'Failed to upload attachment'));
         } finally {
           setUploading(false);
         }
       }
     } catch (err) {
       console.error('Error picking document:', err);
-      Alert.alert('Error', 'Failed to select file');
+      Alert.alert(t('error') || 'Error', currentLang === 'fr' ? 'Échec de la sélection du fichier' : 'Failed to select file');
     }
   };
 
   const handleDeleteTicket = () => {
     if (Platform.OS === 'web') {
-      const confirmDelete = window.confirm('Are you sure you want to delete this ticket? This action cannot be undone.');
+      const confirmDelete = window.confirm(currentLang === 'fr' ? 'Êtes-vous sûr de vouloir supprimer ce ticket ? Cette action est irréversible.' : 'Are you sure you want to delete this ticket? This action cannot be undone.');
       if (confirmDelete) {
         performDelete();
       }
     } else {
       Alert.alert(
-        'Delete Ticket',
-        'Are you sure you want to delete this ticket? This action cannot be undone.',
+        t('delete_ticket') || 'Delete Ticket',
+        currentLang === 'fr' ? 'Êtes-vous sûr de vouloir supprimer ce ticket ? Cette action est irréversible.' : 'Are you sure you want to delete this ticket? This action cannot be undone.',
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('cancel') || 'Cancel', style: 'cancel' },
           {
-            text: 'Delete',
+            text: t('delete') || 'Delete',
             style: 'destructive',
             onPress: performDelete
           }
@@ -134,23 +134,23 @@ export default function TicketDetailScreen({ route, navigation }: any) {
       const res = await api.delete(`/tickets/${ticketId}`);
       if (res.data.success) {
         if (Platform.OS === 'web') {
-          window.alert('Ticket deleted successfully');
+          window.alert(currentLang === 'fr' ? 'Ticket supprimé avec succès' : 'Ticket deleted successfully');
         } else {
-          Alert.alert('Success', 'Ticket deleted successfully');
+          Alert.alert(t('success') || 'Success', currentLang === 'fr' ? 'Ticket supprimé avec succès' : 'Ticket deleted successfully');
         }
         navigation.navigate('MyTickets');
       } else {
         if (Platform.OS === 'web') {
-          window.alert(res.data.message || 'Failed to delete ticket');
+          window.alert(res.data.message || (currentLang === 'fr' ? 'Échec de la suppression du ticket' : 'Failed to delete ticket'));
         } else {
-          Alert.alert('Error', res.data.message || 'Failed to delete ticket');
+          Alert.alert(t('error') || 'Error', res.data.message || (currentLang === 'fr' ? 'Échec de la suppression du ticket' : 'Failed to delete ticket'));
         }
       }
     } catch (err: any) {
       if (Platform.OS === 'web') {
-        window.alert(err.response?.data?.message || 'Network error');
+        window.alert(err.response?.data?.message || t('err_network') || 'Network error');
       } else {
-        Alert.alert('Error', err.response?.data?.message || 'Network error');
+        Alert.alert(t('error') || 'Error', err.response?.data?.message || t('err_network') || 'Network error');
       }
     }
   };
@@ -166,7 +166,7 @@ export default function TicketDetailScreen({ route, navigation }: any) {
   if (!ticket) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>Ticket not found.</Text>
+        <Text style={styles.errorText}>{t('no_tickets') || 'Ticket not found.'}</Text>
       </View>
     );
   }
@@ -178,10 +178,10 @@ export default function TicketDetailScreen({ route, navigation }: any) {
       <View style={styles.cardHeader}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs }}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.backText}>← Back</Text>
+            <Text style={styles.backText}>← {t('back') || 'Back'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteTicket}>
-            <Text style={styles.deleteBtnText}>Delete Ticket</Text>
+            <Text style={styles.deleteBtnText}>{t('delete_ticket') || 'Delete Ticket'}</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.titleRow}>
@@ -203,15 +203,15 @@ export default function TicketDetailScreen({ route, navigation }: any) {
           </Text>
           <Text style={styles.summaryDesc}>{ticket.description}</Text>
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Type: {ticket.type === 'complaint' ? 'Complaint' : 'Request'}</Text>
-            <Text style={styles.metaLabel}>Priority: {ticket.priority}</Text>
-            <Text style={styles.metaLabel}>Created: {new Date(ticket.created_at).toLocaleDateString()}</Text>
+            <Text style={styles.metaLabel}>{t('ticket_type') || 'Type'}: {ticket.type === 'complaint' ? (t('type_complaint') || 'Complaint') : (t('type_request') || 'Request')}</Text>
+            <Text style={styles.metaLabel}>{t('ticket_priority') || 'Priority'}: {t(`priority_${ticket.priority}`) || ticket.priority}</Text>
+            <Text style={styles.metaLabel}>{t('ticket_created') || 'Created'}: {new Date(ticket.created_at).toLocaleDateString()}</Text>
           </View>
 
           {/* Attachments Section */}
           {ticket.attachments && ticket.attachments.length > 0 && (
             <View style={styles.attachmentsSection}>
-              <Text style={styles.sectionHeading}>Attachments</Text>
+              <Text style={styles.sectionHeading}>{t('attachments') || 'Attachments'}</Text>
               {ticket.attachments.map((att: any) => (
                 <TouchableOpacity
                   key={att.id}
@@ -219,7 +219,7 @@ export default function TicketDetailScreen({ route, navigation }: any) {
                   onPress={() => {
                     const rootUrl = BASE_URL.replace('/api', '');
                     const url = `${rootUrl}/${att.file_path}`;
-                    Linking.openURL(url).catch((err) => Alert.alert('Error', 'Cannot open file URL'));
+                    Linking.openURL(url).catch((err) => Alert.alert(t('error') || 'Error', currentLang === 'fr' ? 'Impossible d\'ouvrir l\'URL du fichier' : 'Cannot open file URL'));
                   }}
                 >
                   <Text style={styles.attachmentText} numberOfLines={1}>
@@ -232,10 +232,10 @@ export default function TicketDetailScreen({ route, navigation }: any) {
         </View>
 
         {/* Message Thread */}
-        <Text style={styles.threadHeading}>Communication Thread</Text>
+        <Text style={styles.threadHeading}>{t('communication_thread') || 'Communication Thread'}</Text>
         
         {ticket.messages && ticket.messages.length === 0 ? (
-          <Text style={styles.emptyThreadText}>No conversation history yet. Staff will respond shortly.</Text>
+          <Text style={styles.emptyThreadText}>{t('no_conversation') || 'No conversation history yet. Staff will respond shortly.'}</Text>
         ) : (
           ticket.messages?.map((msg: any) => {
             const isMe = msg.sender_id === currentUser?.id;
@@ -249,10 +249,10 @@ export default function TicketDetailScreen({ route, navigation }: any) {
               >
                 <View style={styles.bubbleHeader}>
                   <Text style={[styles.bubbleSender, isMe && { color: Colors.accent }]}>
-                    {isMe ? 'You' : msg.sender_name}
+                    {isMe ? (currentLang === 'fr' ? 'Vous' : 'You') : msg.sender_name}
                   </Text>
                   <Text style={styles.bubbleRole}>
-                    {isMe ? 'Student' : msg.sender_role.toUpperCase()}
+                    {isMe ? (t('student_label') || 'Student') : msg.sender_role.toUpperCase()}
                   </Text>
                 </View>
                 <Text style={[styles.bubbleText, isMe && { color: '#fff' }]}>{msg.message}</Text>
@@ -275,17 +275,17 @@ export default function TicketDetailScreen({ route, navigation }: any) {
             style={styles.chatInput}
             value={reply}
             onChangeText={setReply}
-            placeholder="Type your message here..."
+            placeholder={t('type_your_message') || 'Type your message here...'}
             placeholderTextColor={Colors.textLight}
             multiline
           />
           <TouchableOpacity style={styles.sendBtn} onPress={handleSendReply} disabled={sending || !reply.trim()}>
-            {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.sendBtnText}>Send</Text>}
+            {sending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.sendBtnText}>{t('send') || 'Send'}</Text>}
           </TouchableOpacity>
         </View>
       ) : (
         <View style={styles.closedTray}>
-          <Text style={styles.closedText}>This ticket is {ticket.status.toUpperCase()} and closed for comments.</Text>
+          <Text style={styles.closedText}>{t('ticket_closed_comments', { status: t(`status_${ticket.status}`) || ticket.status.toUpperCase() }) || `This ticket is ${ticket.status.toUpperCase()} and closed for comments.`}</Text>
         </View>
       )}
     </KeyboardAvoidingView>

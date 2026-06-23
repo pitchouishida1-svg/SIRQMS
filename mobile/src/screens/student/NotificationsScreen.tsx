@@ -22,23 +22,23 @@ const TYPE_META: Record<string, { icon: string; color: string; bg: string }> = {
 const getMeta = (type: string) => TYPE_META[type] || TYPE_META.default;
 
 // ── Relative timestamp helper ─────────────────────────────────────────────────
-const timeAgo = (dateStr: string): string => {
+const timeAgo = (dateStr: string, t: any, currentLang: string): string => {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return currentLang === 'fr' ? "À l'instant" : 'Just now';
+  if (mins < 60) return currentLang === 'fr' ? `Il y a ${mins} min` : `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return currentLang === 'fr' ? `Il y a ${hrs} h` : `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return currentLang === 'fr' ? `Il y a ${days} j` : `${days}d ago`;
   return new Date(dateStr).toLocaleDateString();
 };
 
 // ── Animated notification card ────────────────────────────────────────────────
 const NotificationCard = React.memo(({
-  item, currentLang, onPress, onDismiss,
+  item, currentLang, t, onPress, onDismiss,
 }: {
-  item: any; currentLang: string;
+  item: any; currentLang: string; t: any;
   onPress: (n: any) => void; onDismiss: (n: any) => void;
 }) => {
   const meta = getMeta(item.type);
@@ -82,7 +82,7 @@ const NotificationCard = React.memo(({
             <Text style={[styles.cardTitle, isUnread && styles.cardTitleUnread]} numberOfLines={1}>
               {title}
             </Text>
-            <Text style={styles.cardTime}>{timeAgo(item.created_at)}</Text>
+            <Text style={styles.cardTime}>{timeAgo(item.created_at, t, currentLang)}</Text>
           </View>
           <Text style={styles.cardMessage} numberOfLines={2}>{message}</Text>
           {item.ticket_number && (
@@ -171,7 +171,7 @@ export default function NotificationsScreen({ navigation }: any) {
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Notifications</Text>
+          <Text style={styles.headerTitle}>{t('notifications') || 'Notifications'}</Text>
           <View style={styles.backBtn} />
         </View>
 
@@ -183,15 +183,15 @@ export default function NotificationsScreen({ navigation }: any) {
                 <View style={styles.unreadCountBadge}>
                   <Text style={styles.unreadCountText}>{unreadCount}</Text>
                 </View>
-                <Text style={styles.headerSubtitle}>unread</Text>
+                <Text style={styles.headerSubtitle}>{t('unread')}</Text>
               </>
             ) : (
-              <Text style={styles.headerSubtitle}>All caught up! 🎉</Text>
+              <Text style={styles.headerSubtitle}>{t('all_caught_up')}</Text>
             )}
           </View>
           {unreadCount > 0 && (
             <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead}>
-              <Text style={styles.markAllText}>Clear all</Text>
+              <Text style={styles.markAllText}>{t('clear_all')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -201,7 +201,7 @@ export default function NotificationsScreen({ navigation }: any) {
       {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.loadingText}>Loading notifications...</Text>
+          <Text style={styles.loadingText}>{t('loading')}</Text>
         </View>
       ) : (
         <FlatList
@@ -211,6 +211,7 @@ export default function NotificationsScreen({ navigation }: any) {
             <NotificationCard
               item={item}
               currentLang={currentLang}
+              t={t}
               onPress={handleNotificationPress}
               onDismiss={handleDismiss}
             />
@@ -226,12 +227,12 @@ export default function NotificationsScreen({ navigation }: any) {
               <View style={styles.emptyIconCircle}>
                 <Text style={styles.emptyIcon}>🔔</Text>
               </View>
-              <Text style={styles.emptyTitle}>No notifications yet</Text>
+              <Text style={styles.emptyTitle}>{t('no_notifications')}</Text>
               <Text style={styles.emptyText}>
-                When you receive updates on your tickets,{'\n'}they'll appear here.
+                {t('notif_empty_text')}
               </Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={() => navigation.goBack()}>
-                <Text style={styles.emptyBtnText}>Go back to Dashboard</Text>
+                <Text style={styles.emptyBtnText}>{t('back_to_dashboard_btn')}</Text>
               </TouchableOpacity>
             </View>
           }

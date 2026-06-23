@@ -3,7 +3,7 @@ import { ActivityIndicator, View, StyleSheet } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuthStore } from './src/store/authStore';
-import './src/i18n'; // auto-initializes i18n configurations
+import i18n from './src/i18n'; // auto-initializes i18n configurations
 
 // Auth screens
 import LoginScreen from './src/screens/auth/LoginScreen';
@@ -39,6 +39,12 @@ export default function App() {
   useEffect(() => {
     loadFromStorage();
   }, []);
+
+  useEffect(() => {
+    if (user?.language_pref) {
+      i18n.changeLanguage(user.language_pref);
+    }
+  }, [user?.language_pref]);
 
   if (isLoading) {
     return (

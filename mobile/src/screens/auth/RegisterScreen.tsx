@@ -29,7 +29,7 @@ const getLevelLabel = (level: string, section: string) => {
 };
 
 export default function RegisterScreen({ navigation }: any) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const setAuth = useAuthStore((s) => s.setAuth);
 
   const [firstName, setFirstName] = useState('');
@@ -135,17 +135,17 @@ export default function RegisterScreen({ navigation }: any) {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.backText}>← Back to Login</Text>
+            <Text style={styles.backText}>← {t('back') || 'Back to Login'}</Text>
           </TouchableOpacity>
           <Text style={styles.appName}>IUG SIRQMS</Text>
-          <Text style={styles.subtitle}>Create Student Account</Text>
+          <Text style={styles.subtitle}>{t('register_subtitle') || 'Create Student Account'}</Text>
         </View>
 
         {/* Card */}
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={[styles.inputGroup, { flex: 1 }]}>
-              <Text style={styles.label}>First Name *</Text>
+              <Text style={styles.label}>{t('first_name') || 'First Name'} *</Text>
               <TextInput
                 style={styles.input}
                 value={firstName}
@@ -155,7 +155,7 @@ export default function RegisterScreen({ navigation }: any) {
               />
             </View>
             <View style={[styles.inputGroup, { flex: 1, marginLeft: Spacing.sm }]}>
-              <Text style={styles.label}>Last Name *</Text>
+              <Text style={styles.label}>{t('last_name') || 'Last Name'} *</Text>
               <TextInput
                 style={styles.input}
                 value={lastName}
@@ -167,7 +167,7 @@ export default function RegisterScreen({ navigation }: any) {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address *</Text>
+            <Text style={styles.label}>{t('email_address') || 'Email Address'} *</Text>
             <TextInput
               style={styles.input}
               value={email}
@@ -180,7 +180,7 @@ export default function RegisterScreen({ navigation }: any) {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Username *</Text>
+            <Text style={styles.label}>{t('username') || 'Username'} *</Text>
             <TextInput
               style={styles.input}
               value={username}
@@ -192,7 +192,7 @@ export default function RegisterScreen({ navigation }: any) {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Password *</Text>
+            <Text style={styles.label}>{t('password') || 'Password'} *</Text>
             <TextInput
               style={styles.input}
               value={password}
@@ -204,7 +204,7 @@ export default function RegisterScreen({ navigation }: any) {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Student Registration ID (Matricule)</Text>
+            <Text style={styles.label}>{t('registration_id') || 'Student Registration ID (Matricule)'}</Text>
             <TextInput
               style={styles.input}
               value={studentId}
@@ -217,7 +217,7 @@ export default function RegisterScreen({ navigation }: any) {
 
           {/* School Selection */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>School / Institute</Text>
+            <Text style={styles.label}>{t('school') || 'School / Institute'}</Text>
             {loadingDropdowns ? (
               <ActivityIndicator color={Colors.primary} style={{ margin: 10 }} />
             ) : (
@@ -236,7 +236,9 @@ export default function RegisterScreen({ navigation }: any) {
                   ))}
                 </ScrollView>
                 <Text style={styles.helperText}>
-                  {selectedSchool ? `Selected: ${(schools.find((s) => s.id === selectedSchool) || FALLBACK_SCHOOLS.find((s) => s.id === selectedSchool))?.code}` : 'Please choose your school before selecting level.'}
+                  {selectedSchool 
+                    ? `${i18n.language.startsWith('fr') ? 'Sélectionné' : 'Selected'}: ${(schools.find((s) => s.id === selectedSchool) || FALLBACK_SCHOOLS.find((s) => s.id === selectedSchool))?.code}` 
+                    : (i18n.language.startsWith('fr') ? 'Veuillez choisir votre école.' : 'Please choose your school before selecting program.')}
                 </Text>
               </View>
             )}
@@ -245,7 +247,7 @@ export default function RegisterScreen({ navigation }: any) {
           {/* Program Selection */}
           {selectedSchool !== null && programs.length > 0 && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Academic Program</Text>
+              <Text style={styles.label}>{t('program') || 'Academic Program'}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
                 {programs.map((prog) => (
                   <TouchableOpacity
@@ -254,7 +256,7 @@ export default function RegisterScreen({ navigation }: any) {
                     onPress={() => setSelectedProgram(prog.id)}
                   >
                     <Text style={[styles.chipText, selectedProgram === prog.id && styles.chipTextActive]}>
-                      {prog.code || prog.name_en}
+                      {prog.code || (i18n.language.startsWith('fr') ? prog.name_fr : prog.name_en)}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -265,7 +267,7 @@ export default function RegisterScreen({ navigation }: any) {
           {/* Section & Level Selection */}
           <View style={styles.row}>
             <View style={[styles.inputGroup, { flex: 1 }]}>
-              <Text style={styles.label}>Section</Text>
+              <Text style={styles.label}>{t('section') || 'Section'}</Text>
               <View style={styles.toggleRow}>
                 {['English', 'French'].map((sec) => (
                   <TouchableOpacity
@@ -273,14 +275,14 @@ export default function RegisterScreen({ navigation }: any) {
                     style={[styles.toggleBtn, section === sec && styles.toggleBtnActive]}
                     onPress={() => setSection(sec)}
                   >
-                    <Text style={[styles.toggleText, section === sec && styles.toggleTextActive]}>{sec}</Text>
+                    <Text style={[styles.toggleText, section === sec && styles.toggleTextActive]}>{sec === 'French' ? (i18n.language.startsWith('fr') ? 'Français' : 'French') : 'English'}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
 
             <View style={[styles.inputGroup, { flex: 1, marginLeft: Spacing.sm }]}>
-              <Text style={styles.label}>Academic Level</Text>
+              <Text style={styles.label}>{t('level') || 'Academic Level'}</Text>
               <View style={styles.toggleRow}>
                 {getLevelOptionsForSchool(selectedSchool, schools).map((lev) => (
                   <TouchableOpacity
@@ -300,7 +302,7 @@ export default function RegisterScreen({ navigation }: any) {
             onPress={handleRegister}
             disabled={loading}
           >
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Register Account</Text>}
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>{t('register') || 'Register Account'}</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>

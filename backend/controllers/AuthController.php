@@ -90,6 +90,7 @@ class AuthController {
                     'first_name' => $data['first_name'],
                     'last_name'  => $data['last_name'],
                     'role'       => 'student',
+                    'language_pref'=> $data['language_pref'] ?? 'en',
                 ]
             ]);
         } catch (Exception $e) {
@@ -159,6 +160,7 @@ class AuthController {
             'role'         => $user['role'],
             'phone'        => $user['phone'],
             'language_pref'=> $user['language_pref'],
+            'profile_picture_url' => $user['profile_picture_url'] ?? null,
             'student_id'   => $user['student_id'] ?? null,
             'school_id'    => $resolvedSchoolId,
             'school'       => $school ? [
@@ -196,7 +198,7 @@ class AuthController {
         // Fetch fresh profile including school
         $stmt = $this->db->prepare(
             'SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.role,
-                    u.phone, u.language_pref, COALESCE(u.school_id, s.school_id) AS school_id, u.is_active,
+                    u.phone, u.language_pref, u.profile_picture_url, COALESCE(u.school_id, s.school_id) AS school_id, u.is_active,
                     sc.id AS sc_id, sc.code AS school_code,
                     sc.name_en AS school_name_en, sc.name_fr AS school_name_fr, sc.logo_url AS school_logo_url,
                     s.student_id, s.level, s.section, s.program_id
@@ -218,6 +220,7 @@ class AuthController {
             'role'         => $row['role'],
             'phone'        => $row['phone'],
             'language_pref'=> $row['language_pref'],
+            'profile_picture_url' => $row['profile_picture_url'] ?? null,
             'school_id'    => $row['school_id'] ? (int)$row['school_id'] : null,
             'student_id'   => $row['student_id'],
             'level'        => $row['level'],

@@ -3,10 +3,12 @@ import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert, ScrollView
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
 
 export default function AdminUsersScreen({ navigation }: any) {
+  const { t } = useTranslation();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -106,32 +108,32 @@ export default function AdminUsersScreen({ navigation }: any) {
         is_active: user.is_active ? 0 : 1
       });
       if (res.data.success) {
-        Alert.alert('Success', 'User active status updated');
+        Alert.alert(t('success'), t('user_active_updated'));
         loadUsers();
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Update failed');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
     }
   };
 
   const handleDeactivate = async (user: any) => {
     Alert.alert(
-      'Deactivate User',
-      `Are you sure you want to deactivate ${user.first_name} ${user.last_name}?`,
+      t('deactivate_user'),
+      `${t('deactivate_confirm')} ${user.first_name} ${user.last_name}?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Deactivate',
+          text: t('deactivate'),
           style: 'destructive',
           onPress: async () => {
             try {
               const res = await api.delete(`/admin/users/${user.id}`);
               if (res.data.success) {
-                Alert.alert('Success', 'User deactivated successfully');
+                Alert.alert(t('success'), t('user_deactivated'));
                 loadUsers();
               }
             } catch (e: any) {
-              Alert.alert('Error', e.response?.data?.message || 'Failed to deactivate user');
+              Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
             }
           }
         }
@@ -141,17 +143,17 @@ export default function AdminUsersScreen({ navigation }: any) {
 
   const handleCreateUser = async () => {
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !username.trim() || !password) {
-      Alert.alert('Error', 'Please fill in all required fields');
+      Alert.alert(t('error'), t('err_required'));
       return;
     }
 
     if (role === 'staff' && !selectedSchool) {
-      Alert.alert('Error', 'Please choose a school for the staff member');
+      Alert.alert(t('error'), t('school_required'));
       return;
     }
 
     if (schoolsLoading || schoolsError) {
-      Alert.alert('Error', 'Schools are not yet loaded. Please wait a moment and try again.');
+      Alert.alert(t('error'), t('loading_schools'));
       return;
     }
 
@@ -174,16 +176,16 @@ export default function AdminUsersScreen({ navigation }: any) {
 
       const res = await api.post('/admin/users', payload);
       if (res.data.success) {
-        Alert.alert('✅ Success', 'User created successfully');
+        Alert.alert('✅ ' + t('success'), t('user_created'));
         setShowAddForm(false);
         setFirstName(''); setLastName(''); setEmail(''); setUsername(''); setPassword('');
         setSelectedSchool(null); setSelectedDept(null);
         loadUsers();
       } else {
-        Alert.alert('Error', res.data.message || 'Creation failed');
+        Alert.alert(t('error'), res.data.message || t('err_server'));
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Network error');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_network'));
     } finally {
       setSaving(false);
     }
@@ -297,7 +299,7 @@ export default function AdminUsersScreen({ navigation }: any) {
       if (res.data.success) {
         console.log('✅ Update successful from API');
         // Always refresh the full list after update to ensure consistency
-        Alert.alert('✅ Success', 'User updated successfully! Refreshing list...');
+        Alert.alert('✅ ' + t('success'), t('user_updated'));
         setShowAddForm(false);
         setEditingUser(null);
         setFirstName(''); setLastName(''); setEmail(''); setUsername(''); setPassword('');
@@ -308,13 +310,13 @@ export default function AdminUsersScreen({ navigation }: any) {
         loadUsers();
       } else {
         console.error('❌ API returned success=false:', res.data);
-        Alert.alert('Error', 'API Error: ' + (res.data.message || 'Update failed'));
+        Alert.alert(t('error'), 'API Error: ' + (res.data.message || t('err_server')));
       }
     } catch (e: any) {
       console.error('❌ Update error caught:', e);
       console.error('❌ Error response:', e.response?.data);
       console.error('❌ Error message:', e.message);
-      Alert.alert('Network Error', e.response?.data?.message || e.message || 'Network error occurred');
+      Alert.alert(t('error'), e.response?.data?.message || e.message || t('err_network'));
     } finally {
       setSaving(false);
     }
@@ -345,15 +347,15 @@ export default function AdminUsersScreen({ navigation }: any) {
 
         {(item.school_id || item.school_name_en || item.school_name_fr) && (
           <Text style={styles.deptText}>
-            🏫 School: {item.school_name_en || schools.find((s) => s.id === item.school_id)?.name_en || 'Unassigned'}
+            🏫 {t('school_label')}: {item.school_name_en || schools.find((s) => s.id === item.school_id)?.name_en || t('school_unassigned')}
           </Text>
         )}
         {item.role === 'staff' && (
-          <Text style={styles.deptText}>🏢 Dept: {item.departments || 'Unassigned'}</Text>
+          <Text style={styles.deptText}>🏢 {t('department')}: {item.departments || t('unassigned')}</Text>
         )}
 
         <Text style={[styles.statusText, item.is_active ? styles.statusActive : styles.statusInactive]}>
-          {item.is_active ? 'Account Active' : 'Account Inactive'}
+          {item.is_active ? t('account_active') : t('account_inactive')}
         </Text>
 
         <View style={styles.cardFooter}>
@@ -361,21 +363,21 @@ export default function AdminUsersScreen({ navigation }: any) {
             style={styles.actionBtn}
             onPress={() => startEditUser(item)}
           >
-            <Text style={styles.actionBtnText}>Edit</Text>
+            <Text style={styles.actionBtnText}>{t('edit')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.actionBtn, item.is_active ? styles.actionActive : styles.actionInactive]}
             onPress={() => handleToggleActive(item)}
           >
-            <Text style={styles.actionBtnText}>{item.is_active ? 'Active' : 'Activate'}</Text>
+            <Text style={styles.actionBtnText}>{item.is_active ? t('active') : t('activate')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.actionBtn, styles.actionDelete]}
             onPress={() => handleDeactivate(item)}
           >
-            <Text style={[styles.actionBtnText, { color: Colors.danger }]}>Deactivate</Text>
+            <Text style={[styles.actionBtnText, { color: Colors.danger }]}>{t('deactivate')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -387,10 +389,10 @@ export default function AdminUsersScreen({ navigation }: any) {
       {/* Header Search */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back to Dashboard</Text>
+          <Text style={styles.backText}>{t('back_to_dashboard')}</Text>
         </TouchableOpacity>
         <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>User Accounts</Text>
+          <Text style={styles.headerTitle}>{t('user_accounts')}</Text>
           <TouchableOpacity style={styles.addBtn} onPress={() => {
             if (showAddForm) {
               setEditingUser(null);
@@ -399,7 +401,7 @@ export default function AdminUsersScreen({ navigation }: any) {
             }
             setShowAddForm(!showAddForm);
           }}>
-            <Text style={styles.addBtnText}>{showAddForm ? 'Close' : '+ New User'}</Text>
+            <Text style={styles.addBtnText}>{showAddForm ? t('close') : t('new_user')}</Text>
           </TouchableOpacity>
         </View>
         
@@ -407,17 +409,17 @@ export default function AdminUsersScreen({ navigation }: any) {
           <View style={styles.searchRow}>
             <TextInput
               style={styles.searchInput}
-              placeholder="Search users..."
+              placeholder={t('search_users')}
               placeholderTextColor={Colors.textLight}
               value={search}
               onChangeText={setSearch}
             />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
               {[
-                { label: 'All', value: '' },
-                { label: 'Students', value: 'student' },
-                { label: 'Staff', value: 'staff' },
-                { label: 'Admins', value: 'admin' },
+                { label: t('all_roles'), value: '' },
+                { label: t('students'), value: 'student' },
+                { label: t('staff'), value: 'staff' },
+                { label: t('admins'), value: 'admin' },
               ].map((roleChip) => (
                 <TouchableOpacity
                   key={roleChip.value}
@@ -436,50 +438,50 @@ export default function AdminUsersScreen({ navigation }: any) {
 
       {showAddForm ? (
         <ScrollView style={styles.formContainer} contentContainerStyle={{ paddingBottom: 40 }}>
-          <Text style={styles.formTitle}>{editingUser ? `Edit Account: ${editingUser.first_name} ${editingUser.last_name}` : 'Add Staff / Admin Account'}</Text>
+          <Text style={styles.formTitle}>{editingUser ? `${t('edit_account')}: ${editingUser.first_name} ${editingUser.last_name}` : t('add_staff_admin')}</Text>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>First Name *</Text>
-            <TextInput style={styles.input} value={firstName} onChangeText={setFirstName} placeholder="First Name" placeholderTextColor={Colors.textLight} />
+            <Text style={styles.label}>{t('first_name_label')}</Text>
+            <TextInput style={styles.input} value={firstName} onChangeText={setFirstName} placeholder={t('first_name')} placeholderTextColor={Colors.textLight} />
           </View>
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Last Name *</Text>
-            <TextInput style={styles.input} value={lastName} onChangeText={setLastName} placeholder="Last Name" placeholderTextColor={Colors.textLight} />
+            <Text style={styles.label}>{t('last_name_label')}</Text>
+            <TextInput style={styles.input} value={lastName} onChangeText={setLastName} placeholder={t('last_name')} placeholderTextColor={Colors.textLight} />
           </View>
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address *</Text>
+            <Text style={styles.label}>{t('email_label')}</Text>
             <TextInput style={styles.input} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="email@iug.cm" placeholderTextColor={Colors.textLight} />
           </View>
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Username *</Text>
-            <TextInput style={styles.input} value={username} onChangeText={setUsername} autoCapitalize="none" placeholder="username" placeholderTextColor={Colors.textLight} />
+            <Text style={styles.label}>{t('username_label')}</Text>
+            <TextInput style={styles.input} value={username} onChangeText={setUsername} autoCapitalize="none" placeholder={t('username')} placeholderTextColor={Colors.textLight} />
           </View>
           {!editingUser && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Password *</Text>
+              <Text style={styles.label}>{t('password_label')}</Text>
               <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••••" placeholderTextColor={Colors.textLight} />
             </View>
           )}
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Account Role *</Text>
+            <Text style={styles.label}>{t('account_role')}</Text>
             <View style={styles.toggleRow}>
               <TouchableOpacity style={[styles.toggleBtn, role === 'staff' && styles.toggleActive]} onPress={() => setRole('staff')}>
-                <Text style={[styles.toggleText, role === 'staff' && styles.toggleTextActive]}>Staff Member</Text>
+                <Text style={[styles.toggleText, role === 'staff' && styles.toggleTextActive]}>{t('staff_member')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.toggleBtn, role === 'admin' && styles.toggleActive]} onPress={() => { setRole('admin'); setSelectedDept(null); }}>
-                <Text style={[styles.toggleText, role === 'admin' && styles.toggleTextActive]}>Admin</Text>
+                <Text style={[styles.toggleText, role === 'admin' && styles.toggleTextActive]}>{t('admin')}</Text>
               </TouchableOpacity>
             </View>
           </View>
 
           {/* School Assignment - show for ALL roles */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>School Assignment {role === 'staff' ? '*' : '(optional)'}</Text>
+            <Text style={styles.label}>{role === 'staff' ? t('school_required') : t('school_optional')}</Text>
             {schoolsLoading ? (
               <View style={styles.schoolsLoadingContainer}>
                 <ActivityIndicator color={Colors.primary} />
-                <Text style={styles.schoolsLoadingText}>Loading schools...</Text>
+                <Text style={styles.schoolsLoadingText}>{t('loading_schools')}</Text>
               </View>
             ) : schoolsError ? (
               <View style={styles.schoolsErrorContainer}>
@@ -487,7 +489,7 @@ export default function AdminUsersScreen({ navigation }: any) {
               </View>
             ) : schools.length === 0 ? (
               <View style={styles.schoolsEmptyContainer}>
-                <Text style={styles.schoolsEmptyText}>No schools available</Text>
+                <Text style={styles.schoolsEmptyText}>{t('no_schools')}</Text>
               </View>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
@@ -495,7 +497,7 @@ export default function AdminUsersScreen({ navigation }: any) {
                   style={[styles.filterChip, selectedSchool === null && styles.filterChipNone]}
                   onPress={() => setSelectedSchool(null)}
                 >
-                  <Text style={[styles.filterChipText, selectedSchool === null && styles.filterChipTextActive]}>None</Text>
+                  <Text style={[styles.filterChipText, selectedSchool === null && styles.filterChipTextActive]}>{t('none')}</Text>
                 </TouchableOpacity>
                 {schools.map((school) => (
                   <TouchableOpacity
@@ -514,7 +516,7 @@ export default function AdminUsersScreen({ navigation }: any) {
 
           {role === 'staff' && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Department Assignment</Text>
+              <Text style={styles.label}>{t('dept_assignment')}</Text>
               <View style={styles.deptChips}>
                 {departments.map((dept) => (
                   <TouchableOpacity
@@ -532,7 +534,7 @@ export default function AdminUsersScreen({ navigation }: any) {
           )}
 
           <TouchableOpacity style={[styles.saveBtn, (saving || schoolsLoading || !!schoolsError) && styles.btnDisabled]} onPress={handleSaveUser} disabled={saving || schoolsLoading || !!schoolsError}>
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>{editingUser ? 'Save Changes' : 'Create Account'}</Text>}
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>{editingUser ? t('save_changes') : t('create_account')}</Text>}
           </TouchableOpacity>
         </ScrollView>
       ) : loading ? (
@@ -547,7 +549,7 @@ export default function AdminUsersScreen({ navigation }: any) {
           contentContainerStyle={styles.list}
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyText}>No users matching search filters</Text>
+              <Text style={styles.emptyText}>{t('no_users')}</Text>
             </View>
           }
         />

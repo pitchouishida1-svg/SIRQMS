@@ -3,10 +3,12 @@ import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
 
 export default function ReportsScreen({ navigation }: any) {
+  const { t, i18n } = useTranslation();
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -53,10 +55,10 @@ export default function ReportsScreen({ navigation }: any) {
       if (res.data.success) {
         setReport(res.data.data);
       } else {
-        Alert.alert('Error', res.data.message || 'Report generation failed');
+        Alert.alert(t('error'), res.data.message || t('err_server'));
       }
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.message || 'Network error');
+      Alert.alert(t('error'), e.response?.data?.message || t('err_network'));
     } finally {
       setGenerating(false);
     }
@@ -65,9 +67,9 @@ export default function ReportsScreen({ navigation }: any) {
   const handleExportMock = (format: 'pdf' | 'excel') => {
     // Generates a mock export warning/success
     Alert.alert(
-      'Export Report',
-      `Your ${format.toUpperCase()} report has been generated successfully on the server. You can access it via the admin panel.`,
-      [{ text: 'Download' }, { text: 'Close', style: 'cancel' }]
+      t('export_report'),
+      t('export_success', { format: format.toUpperCase() }),
+      [{ text: t('download') }, { text: t('close'), style: 'cancel' }]
     );
   };
 
@@ -83,19 +85,19 @@ export default function ReportsScreen({ navigation }: any) {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back to Dashboard</Text>
+          <Text style={styles.backText}>{t('back_to_dashboard')}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>System Reports</Text>
-        <Text style={styles.headerSub}>Generate statistical audit reports on inquiries and resolution rate.</Text>
+        <Text style={styles.headerTitle}>{t('system_reports')}</Text>
+        <Text style={styles.headerSub}>{i18n.language.startsWith('fr') ? 'Générez des rapports statistiques sur les demandes et le taux de résolution.' : 'Generate statistical audit reports on inquiries and resolution rate.'}</Text>
       </View>
 
       {/* Filters Shelf */}
       <View style={styles.card}>
-        <Text style={styles.sectionHeading}>Report Parameters</Text>
+        <Text style={styles.sectionHeading}>{t('report_period')}</Text>
 
         <View style={styles.row}>
           <View style={[styles.inputGroup, { flex: 1, marginRight: 6 }]}>
-            <Text style={styles.label}>Start Date (YYYY-MM-DD)</Text>
+            <Text style={styles.label}>{t('report_start')}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. 2026-01-01"
@@ -105,7 +107,7 @@ export default function ReportsScreen({ navigation }: any) {
             />
           </View>
           <View style={[styles.inputGroup, { flex: 1, marginLeft: 6 }]}>
-            <Text style={styles.label}>End Date (YYYY-MM-DD)</Text>
+            <Text style={styles.label}>{t('report_end')}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. 2026-12-31"
@@ -117,13 +119,13 @@ export default function ReportsScreen({ navigation }: any) {
         </View>
 
         <View style={styles.inputGroup}>
-          <Text style={styles.label}>Target Department</Text>
+          <Text style={styles.label}>{t('target_department')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
             <TouchableOpacity
               style={[styles.chip, selectedDept === null && styles.chipActive]}
               onPress={() => setSelectedDept(null)}
             >
-              <Text style={[styles.chipText, selectedDept === null && styles.chipTextActive]}>All Departments</Text>
+              <Text style={[styles.chipText, selectedDept === null && styles.chipTextActive]}>{t('all')}</Text>
             </TouchableOpacity>
             {departments.map((dept) => (
               <TouchableOpacity
@@ -132,7 +134,7 @@ export default function ReportsScreen({ navigation }: any) {
                 onPress={() => setSelectedDept(dept.id)}
               >
                 <Text style={[styles.chipText, selectedDept === dept.id && styles.chipTextActive]}>
-                  {dept.name_en}
+                  {i18n.language.startsWith('fr') ? (dept.name_fr || dept.name_en) : dept.name_en}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -141,12 +143,12 @@ export default function ReportsScreen({ navigation }: any) {
 
         <View style={styles.row}>
           <View style={[styles.inputGroup, { flex: 1, marginRight: 6 }]}>
-            <Text style={styles.label}>Type</Text>
+            <Text style={styles.label}>{t('ticket_type')}</Text>
             <View style={styles.toggleRow}>
               {[
-                { label: 'All', value: '' },
-                { label: 'Req', value: 'request' },
-                { label: 'Comp', value: 'complaint' }
+                { label: t('all'), value: '' },
+                { label: t('type_request'), value: 'request' },
+                { label: t('type_complaint'), value: 'complaint' }
               ].map((t) => (
                 <TouchableOpacity
                   key={t.value}
@@ -160,12 +162,12 @@ export default function ReportsScreen({ navigation }: any) {
           </View>
 
           <View style={[styles.inputGroup, { flex: 1, marginLeft: 6 }]}>
-            <Text style={styles.label}>Status</Text>
+            <Text style={styles.label}>{t('ticket_status')}</Text>
             <View style={styles.toggleRow}>
               {[
-                { label: 'All', value: '' },
-                { label: 'Pend', value: 'pending' },
-                { label: 'Res', value: 'resolved' }
+                { label: t('all'), value: '' },
+                { label: t('status_pending'), value: 'pending' },
+                { label: t('status_resolved'), value: 'resolved' }
               ].map((s) => (
                 <TouchableOpacity
                   key={s.value}
@@ -180,7 +182,7 @@ export default function ReportsScreen({ navigation }: any) {
         </View>
 
         <TouchableOpacity style={styles.genBtn} onPress={handleGenerateReport} disabled={generating}>
-          {generating ? <ActivityIndicator color="#fff" /> : <Text style={styles.genBtnText}>Generate Custom Report</Text>}
+          {generating ? <ActivityIndicator color="#fff" /> : <Text style={styles.genBtnText}>{t('generate_report')}</Text>}
         </TouchableOpacity>
       </View>
 
@@ -188,13 +190,13 @@ export default function ReportsScreen({ navigation }: any) {
       {report && (
         <View style={styles.reportContainer}>
           <View style={styles.exportRow}>
-            <Text style={styles.reportTitle}>Report Output</Text>
+            <Text style={styles.reportTitle}>{t('reports')}</Text>
             <View style={styles.exportBtns}>
               <TouchableOpacity style={styles.exportBtn} onPress={() => handleExportMock('pdf')}>
-                <Text style={styles.exportText}>PDF</Text>
+                <Text style={styles.exportText}>{t('export_pdf')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.exportBtn} onPress={() => handleExportMock('excel')}>
-                <Text style={styles.exportText}>EXCEL</Text>
+                <Text style={styles.exportText}>{t('export_excel')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -203,26 +205,26 @@ export default function ReportsScreen({ navigation }: any) {
           <View style={styles.statsGrid}>
             <View style={styles.miniCard}>
               <Text style={styles.miniVal}>{report.summary?.total ?? 0}</Text>
-              <Text style={styles.miniLabel}>Total Submissions</Text>
+              <Text style={styles.miniLabel}>{t('total_submissions')}</Text>
             </View>
             <View style={styles.miniCard}>
               <Text style={styles.miniVal}>{report.summary?.resolution_rate ?? 0}%</Text>
-              <Text style={styles.miniLabel}>Resolution Rate</Text>
+              <Text style={styles.miniLabel}>{t('resolution_rate')}</Text>
             </View>
             <View style={styles.miniCard}>
               <Text style={styles.miniVal}>{report.summary?.avg_resolution_hrs ?? 0} hrs</Text>
-              <Text style={styles.miniLabel}>Avg Resolution Time</Text>
+              <Text style={styles.miniLabel}>{t('avg_resolution_time_short')}</Text>
             </View>
           </View>
 
           {/* Breakdown Lists */}
           {report.by_category && report.by_category.length > 0 && (
             <View style={styles.sectionCard}>
-              <Text style={styles.cardHeader}>Categories Breakdown</Text>
+              <Text style={styles.cardHeader}>{t('by_category')}</Text>
               {report.by_category.map((cat: any, idx: number) => (
                 <View key={idx} style={styles.breakdownRow}>
-                  <Text style={styles.breakdownName}>{cat.name_en}</Text>
-                  <Text style={styles.breakdownValue}>{cat.count} tickets</Text>
+                  <Text style={styles.breakdownName}>{i18n.language.startsWith('fr') ? (cat.name_fr || cat.name_en) : cat.name_en}</Text>
+                  <Text style={styles.breakdownValue}>{cat.count} {t('tickets_suffix')}</Text>
                 </View>
               ))}
             </View>
@@ -230,11 +232,11 @@ export default function ReportsScreen({ navigation }: any) {
 
           {report.by_department && report.by_department.length > 0 && (
             <View style={styles.sectionCard}>
-              <Text style={styles.cardHeader}>Department Performance</Text>
+              <Text style={styles.cardHeader}>{t('department_performance')}</Text>
               {report.by_department.map((dept: any, idx: number) => (
                 <View key={idx} style={styles.breakdownRow}>
-                  <Text style={styles.breakdownName}>{dept.name_en}</Text>
-                  <Text style={styles.breakdownValue}>{dept.resolved}/{dept.total} resolved</Text>
+                  <Text style={styles.breakdownName}>{i18n.language.startsWith('fr') ? (dept.name_fr || dept.name_en) : dept.name_en}</Text>
+                  <Text style={styles.breakdownValue}>{dept.resolved}/{dept.total} {t('resolved_suffix')}</Text>
                 </View>
               ))}
             </View>

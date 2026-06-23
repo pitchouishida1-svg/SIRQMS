@@ -37,7 +37,7 @@ const StatCard = ({ label, value, color }: { label: string; value: number; color
 );
 
 export default function StudentDashboard({ navigation }: any) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const clearAuth = useAuthStore((s) => s.clearAuth);
   const updateUser = useAuthStore((s) => s.updateUser);
@@ -69,9 +69,9 @@ export default function StudentDashboard({ navigation }: any) {
 
   const greeting = () => {
     const h = new Date().getHours();
-    if (h < 12) return '🌅 Good Morning';
-    if (h < 17) return '☀️ Good Afternoon';
-    return '🌙 Good Evening';
+    if (h < 12) return t('greeting_morning');
+    if (h < 17) return t('greeting_afternoon');
+    return t('greeting_evening');
   };
 
   const schoolCode = data?.school?.code?.toUpperCase();
@@ -95,7 +95,7 @@ export default function StudentDashboard({ navigation }: any) {
           <View>
             <Text style={styles.greeting}>{greeting()}</Text>
             <Text style={styles.userName}>{user?.first_name} {user?.last_name}</Text>
-            <Text style={styles.studentId}>{user?.student_id || 'Student'}</Text>
+            <Text style={styles.studentId}>{user?.student_id || t('student_label') || 'Student'}</Text>
           </View>
           <View style={styles.headerActions}> 
             {data?.school?.id && (
@@ -113,7 +113,7 @@ export default function StudentDashboard({ navigation }: any) {
               )}
             </TouchableOpacity>
             <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-              <Text style={styles.logoutText}>Sign out</Text>
+              <Text style={styles.logoutText}>{t('sign_out') || 'Sign out'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -129,7 +129,7 @@ export default function StudentDashboard({ navigation }: any) {
       </View>
 
       {/* Quick Actions */}
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <Text style={styles.sectionTitle}>{t('quick_actions') || 'Quick Actions'}</Text>
       <View style={styles.actionsRow}>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('SubmitTicket')}>
           <Text style={styles.actionIcon}>📝</Text>
@@ -183,7 +183,9 @@ export default function StudentDashboard({ navigation }: any) {
                 </View>
               </View>
               <Text style={styles.ticketTitle} numberOfLines={1}>{ticket.title}</Text>
-              <Text style={styles.ticketDept}>{ticket.dept_name_en}</Text>
+              <Text style={styles.ticketDept}>
+                {i18n.language.startsWith('fr') ? ticket.dept_name_fr || ticket.dept_name_en : ticket.dept_name_en}
+              </Text>
               <Text style={styles.ticketDate}>{new Date(ticket.updated_at).toLocaleDateString()}</Text>
             </TouchableOpacity>
           );

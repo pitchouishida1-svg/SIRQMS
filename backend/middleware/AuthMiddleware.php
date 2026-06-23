@@ -5,10 +5,14 @@ class AuthMiddleware {
     public static function authenticate(): array {
         $headers = getallheaders();
         $auth    = $headers['Authorization'] ?? $headers['authorization'] ?? '';
-        if (!str_starts_with($auth, 'Bearer ')) {
+        $token   = '';
+        if (str_starts_with($auth, 'Bearer ')) {
+            $token = substr($auth, 7);
+        } elseif (!empty($_GET['token'])) {
+            $token = $_GET['token'];
+        } else {
             self::deny('No token provided');
         }
-        $token   = substr($auth, 7);
         $payload = JwtHelper::verify($token);
         if (!$payload) {
             self::deny('Invalid or expired token');

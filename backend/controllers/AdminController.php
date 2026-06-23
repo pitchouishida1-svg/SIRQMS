@@ -219,7 +219,7 @@ class AdminController {
     public function getProfile(array $user): void {
         $stmt = $this->db->prepare(
             'SELECT u.id,u.username,u.email,u.first_name,u.last_name,u.phone,u.role,u.language_pref,u.last_login,u.created_at,
-                    u.school_id,
+                    u.school_id, u.profile_picture_url,
                     s.student_id,s.academic_year,s.level,s.section,
                     sc.name_en AS school_name_en, sc.name_fr AS school_name_fr, sc.logo_url AS school_logo_url,
                     p.name_en AS program_name_en, p.name_fr AS program_name_fr
@@ -247,12 +247,69 @@ class AdminController {
         foreach (['first_name','last_name','phone','language_pref'] as $f) {
             if (isset($data[$f])) { $sets[]="$f=?"; $params[]=$data[$f]; }
         }
-        if (!empty($data['password'])) { $sets[]='password_hash=?'; $params[]=password_hash($data['password'],PASSWORD_BCRYPT,['cost'=>12]); }
+        if (!empty($data['password'])) {
+            if (empty($data['current_password'])) {
+                $this->respond(400, false, 'Current password is required to change password');
+                return;
+            }
+            $chk = $this->db->prepare('SELECT password_hash FROM users WHERE id=?');
+            $chk->execute([$user['id']]);
+            $currentHash = $chk->fetchColumn();
+            if (!$currentHash || !password_verify($data['current_password'], $currentHash)) {
+                $this->respond(400, false, 'Incorrect current password');
+                return;
+            }
+            $sets[]='password_hash=?';
+            $params[]=password_hash($data['password'],PASSWORD_BCRYPT,['cost'=>12]);
+        }
         if (!empty($data['fcm_token'])) { $sets[]='fcm_token=?'; $params[]=$data['fcm_token']; }
         if (empty($sets)) { $this->respond(400,false,'Nothing to update'); return; }
         $params[]=$user['id'];
         $this->db->prepare('UPDATE users SET '.implode(',',$sets).' WHERE id=?')->execute($params);
         $this->respond(200,true,'Profile updated successfully');
+    }
+
+    public function updateProfilePicture(array $user): void {
+        if (empty($_FILES['file'])) { $this->respond(400,false,'No file uploaded'); return; }
+        $file = $_FILES['file'];
+        $maxSize = 5 * 1024 * 1024; // 5MB
+        if ($file['size'] > $maxSize) { $this->respond(400,false,'File exceeds 5MB limit'); return; }
+        if ($file['error'] !== UPLOAD_ERR_OK) { $this->respond(400,false,'File upload error'); return; }
+
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg','jpeg','png','gif','webp'];
+        if (!in_array($ext, $allowed, true)) {
+            $this->respond(400,false,'Invalid file type. Only JPG, PNG, GIF, and WEBP images are allowed.');
+            return;
+        }
+
+        $uploadDir = __DIR__ . '/../uploads/profile_pics/';
+        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+
+        $unique = uniqid('pfp_',true) . '.' . $ext;
+        $destPath = $uploadDir . $unique;
+
+        if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+            $this->respond(500,false,'Failed to save file'); return;
+        }
+
+        $stmt = $this->db->prepare('SELECT profile_picture_url FROM users WHERE id=?');
+        $stmt->execute([$user['id']]);
+        $oldPic = $stmt->fetchColumn();
+
+        $relativePath = 'uploads/profile_pics/' . $unique;
+
+        $update = $this->db->prepare('UPDATE users SET profile_picture_url=? WHERE id=?');
+        $update->execute([$relativePath, $user['id']]);
+
+        if ($oldPic && str_starts_with($oldPic, 'uploads/profile_pics/')) {
+            $oldFullPath = __DIR__ . '/../' . $oldPic;
+            if (file_exists($oldFullPath)) {
+                @unlink($oldFullPath);
+            }
+        }
+
+        $this->respond(200,true,'Profile picture updated successfully', ['profile_picture_url' => $relativePath]);
     }
 
     private function respond(int $code, bool $ok, string $msg, array $data=[]): void {
