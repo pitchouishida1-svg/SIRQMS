@@ -40,11 +40,21 @@ class DashboardController {
         $schoolStmt->execute([$uid]);
         $school = $schoolStmt->fetch() ?: null;
 
+        $programStmt = $this->db->prepare(
+            'SELECT p.id, p.code, p.name_en, p.name_fr, p.level
+             FROM programs p
+             JOIN students s ON p.id = s.program_id
+             WHERE s.user_id = ? LIMIT 1'
+        );
+        $programStmt->execute([$uid]);
+        $program = $programStmt->fetch() ?: null;
+
         $this->respond(200,true,'OK',[
             'stats'            => $stats,
             'recent_tickets'   => $recent->fetchAll(),
             'unread_notifications' => (int)$notif->fetchColumn(),
             'school'           => $school,
+            'program'          => $program,
         ]);
     }
 

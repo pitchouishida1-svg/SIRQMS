@@ -111,7 +111,7 @@ export default {
   priority_urgent: 'Urgent',
 
   // Tableau de bord
-  total_tickets: 'Total Tickets',
+  total_tickets: 'Total des tickets',
   pending_tickets: 'En attente',
   in_progress_tickets: 'En cours',
   resolved_tickets: 'Résolus',
@@ -126,7 +126,7 @@ export default {
   greeting_evening: '🌙 Bonsoir',
   student_label: 'Étudiant',
 
-  // Staff Dashboard
+  // Portail du personnel
   staff_portal: 'PORTAIL DU PERSONNEL',
   management_console: 'Console de gestion',
   view_inbox: 'Voir la boîte de réception',
@@ -136,11 +136,11 @@ export default {
   no_recent_activity: 'Aucune activité récente sur les tickets',
   avg_resolution_time_short: 'Temps moyen de résolution',
 
-  // Admin Dashboard
+  // Tableau de bord administrateur
   system_administrator: 'ADMINISTRATEUR SYSTÈME',
-  total_submissions: 'Soumissions totales',
+  total_submissions: 'Total des soumissions',
   pending_approval: 'En attente d\'approbation',
-  in_action: 'En action',
+  in_action: 'En cours de traitement',
   resolved_label: 'Tickets résolus',
   avg_response_latency: 'Latence moy. de réponse',
   sla_success_rate: 'Taux de respect du SLA',
@@ -196,6 +196,14 @@ export default {
   user_active_updated: 'Statut actif de l\'utilisateur mis à jour',
   school_unassigned: 'Non attribué',
   none: 'Aucun',
+  change_email: 'Changer l\'e-mail',
+  change_email_title: 'Mettre à jour l\'adresse e-mail',
+  change_email_label: 'Nouvelle adresse e-mail',
+  change_email_placeholder: 'Entrez la nouvelle adresse e-mail',
+  change_email_confirm: 'Voulez-vous vraiment changer l\'e-mail de cet utilisateur vers',
+  email_updated: 'Adresse e-mail mise à jour avec succès',
+  email_in_use: 'Cet e-mail est déjà utilisé',
+  current: 'Actuel',
 
   // Inbox Screen
   dept_ticket_inbox: 'Boîte de réception des tickets',
@@ -324,5 +332,26 @@ export default {
   resolved_suffix: 'résolus',
   tickets_suffix: 'tickets',
   actions: 'Actions',
+  remind_staff_btn: '🔔 Relancer le personnel',
+  remind_confirm_title: 'Envoyer une relance ?',
+  remind_confirm_msg: 'Cela enverra une notification de rappel aux agents du département.',
+  remind_success: 'Rappel envoyé ! Le personnel a été notifié.',
+  remind_cooldown: 'Vous avez déjà envoyé une relance récemment. Veuillez attendre 24 heures.',
+  forgot_password_link: 'Mot de passe oublié ?',
+  forgot_password_title: 'Réinitialiser le mot de passe',
+  forgot_password_desc: 'Saisissez votre e-mail ou votre identifiant. Nous vous enverrons un code OTP à 6 chiffres pour vérifier votre identité.',
+  send_otp_btn: 'Envoyer le code OTP',
+  otp_code_label: 'Code OTP à 6 chiffres',
+  new_password_label: 'Nouveau mot de passe',
+  confirm_password_label: 'Confirmer le nouveau mot de passe',
+  reset_password_btn: 'Réinitialiser le mot de passe',
+  reset_success_msg: 'Votre mot de passe a été réinitialisé avec succès. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.',
+  reset_success_title: 'Mot de passe modifié !',
+  redirecting_login: 'Redirection vers la connexion...',
+  go_to_login: 'Aller à la connexion →',
+  passwords_mismatch: 'Les mots de passe ne correspondent pas. Veuillez vérifier.',
+  invalid_otp_err: 'Veuillez saisir un code OTP valide à 6 chiffres.',
+  password_length_err: 'Le mot de passe doit comporter au moins 6 caractères.',
+  back_to_login: 'Retour à la connexion',
 };
 

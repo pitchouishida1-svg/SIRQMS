@@ -17,19 +17,32 @@ export default function LoginScreen({ navigation }: any) {
   const [showPass, setShowPass] = useState(false);
 
   const handleLogin = async () => {
-    if (!login.trim() || !password) {
-      Alert.alert(t('error'), t('err_required')); return;
+    if (!login.trim()) {
+      Alert.alert(t('error'), 'Please enter your username or email.'); return;
     }
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { login, password });
+      // Send login without password first — backend may return otp_required
+      const res = await api.post('/auth/login', {
+        login,
+        password: password || undefined,
+      });
+
+      if (res.data.success && res.data.data?.status === 'otp_required') {
+        // First-time user: redirect to OTP verification
+        navigation.navigate('OtpVerification', {
+          userId: res.data.data.user_id,
+          maskedEmail: res.data.data.email,
+          language: res.data.data.language,
+        });
+        return;
+      }
+
       if (res.data.success) {
-        // Save initial auth (token + user) then request fresh profile
         await setAuth(res.data.data.token, res.data.data.user);
         try {
           const meRes = await api.get('/auth/me', { headers: { Authorization: 'Bearer ' + res.data.data.token } });
           if (meRes.data.success && meRes.data.data?.user) {
-            // Overwrite stored user with enriched profile (includes school)
             await setAuth(res.data.data.token, meRes.data.data.user);
           }
         } catch (meErr) {
@@ -49,6 +62,7 @@ export default function LoginScreen({ navigation }: any) {
       setLoading(false);
     }
   };
+
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -104,6 +118,10 @@ export default function LoginScreen({ navigation }: any) {
               </TouchableOpacity>
             </View>
           </View>
+
+          <TouchableOpacity style={styles.forgotPassBtn} onPress={() => navigation.navigate('ForgotPassword')}>
+            <Text style={styles.forgotPassText}>{t('forgot_password_link') || 'Forgot Password?'}</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.btn, loading && styles.btnDisabled]}
@@ -169,4 +187,6 @@ const styles = StyleSheet.create({
   linkText:  { color: Colors.brandBlue, fontSize: Typography.sizes.sm },
   link:      { color: Colors.brandBlue, fontWeight: Typography.weights.bold },
   footer:    { color: 'rgba(255,255,255,0.5)', fontSize: Typography.sizes.xs, marginTop: Spacing.xl },
+  forgotPassBtn: { alignSelf: 'flex-end', marginTop: 4, marginBottom: Spacing.sm },
+  forgotPassText: { color: Colors.brandBlue, fontSize: Typography.sizes.xs, fontWeight: Typography.weights.semibold },
 });

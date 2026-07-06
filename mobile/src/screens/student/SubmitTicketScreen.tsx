@@ -17,7 +17,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
   
   // Ticket Type: 'request' or 'complaint'
   const [ticketType, setTicketType] = useState<'request' | 'complaint'>('request');
-  const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [loadingDepts, setLoadingDepts] = useState(false);
@@ -105,7 +105,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
         department_id: selectedDept,
         category_id: selectedCat,
         type: ticketType,
-        priority,
+        priority: 'medium',
         title: title.trim(),
         description: description.trim(),
       };
@@ -239,27 +239,7 @@ export default function SubmitTicketScreen({ navigation }: any) {
             </View>
           )}
 
-          {/* Priority */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>{t('priority_level') || 'Priority Level'}</Text>
-            <View style={styles.toggleRow}>
-              {(['low', 'medium', 'high'] as const).map((pri) => (
-                <TouchableOpacity
-                  key={pri}
-                  style={[
-                    styles.toggleBtn, 
-                    priority === pri && styles.toggleActive,
-                    priority === pri && pri === 'high' && { backgroundColor: Colors.danger }
-                  ]}
-                  onPress={() => setPriority(pri)}
-                >
-                  <Text style={[styles.toggleBtnText, priority === pri && styles.toggleBtnTextActive]}>
-                    {t(`priority_${pri}`) || pri.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
+
 
           {/* Title */}
           <View style={styles.inputGroup}>

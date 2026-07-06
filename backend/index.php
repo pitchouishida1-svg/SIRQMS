@@ -50,12 +50,22 @@ try {
             ['POST', 'register'],
             ['POST', 'login'],
             ['POST', 'logout'],
+            ['POST', 'send-otp'],
+            ['POST', 'verify-otp'],
+            ['POST', 'set-password'],
+            ['POST', 'forgot-password'],
+            ['POST', 'reset-password'],
         ], true)) {
             match ([$method, $segments[1] ?? '']) {
-                ['POST', 'register'] => $auth->register(),
-                ['POST', 'login']    => $auth->login(),
-                ['POST', 'logout']   => $auth->logout(),
-                default              => notFound(),
+                ['POST', 'register']        => $auth->register(),
+                ['POST', 'login']           => $auth->login(),
+                ['POST', 'logout']          => $auth->logout(),
+                ['POST', 'send-otp']        => $auth->sendOtp(),
+                ['POST', 'verify-otp']      => $auth->verifyOtp(),
+                ['POST', 'set-password']    => $auth->setPassword(),
+                ['POST', 'forgot-password'] => $auth->forgotPassword(),
+                ['POST', 'reset-password']  => $auth->resetPassword(),
+                default                     => notFound(),
             };
             exit;
         }
@@ -68,6 +78,7 @@ try {
         notFound();
         exit;
     }
+
 
     // SCHOOLS & PROGRAMS (public for registration)
     if ($segments[0] === 'schools') {
@@ -120,6 +131,7 @@ try {
             ['PUT',  'status']      => $tc->updateStatus($user, $ticketId),
             ['POST', 'messages']    => $tc->addMessage($user, $ticketId),
             ['POST', 'attachments'] => $tc->addAttachment($user, $ticketId),
+            ['POST', 'remind']      => $tc->remindStaff($user, $ticketId),
             default                 => notFound(),
         };
         exit;
@@ -176,6 +188,11 @@ try {
                 exit;
             }
             $uid = (int)$segments[2];
+            // Sub-resource route: PUT /admin/users/{id}/email
+            if (isset($segments[3]) && $segments[3] === 'email' && $method === 'PUT') {
+                $ac->updateUserEmail($uid);
+                exit;
+            }
             match ($method) {
                 'PUT'    => $ac->updateUser($uid),
                 'DELETE' => $ac->deleteUser($uid),

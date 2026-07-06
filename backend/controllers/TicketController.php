@@ -18,9 +18,16 @@ class TicketController {
         }
 
         if (empty($user['name'])) {
-            $uStmt = $this->db->prepare('SELECT CONCAT(first_name, \' \', last_name) FROM users WHERE id=?');
+            $uStmt = $this->db->prepare('SELECT CONCAT(first_name, \' \', last_name) AS name, language_pref FROM users WHERE id=?');
             $uStmt->execute([$user['id']]);
-            $user['name'] = $uStmt->fetchColumn() ?: 'Student';
+            $uData = $uStmt->fetch(PDO::FETCH_ASSOC);
+            $user['name'] = $uData['name'] ?? 'Student';
+            $user['language_pref'] = $uData['language_pref'] ?? 'en';
+        } else {
+            // we have name, but we still need language_pref if it wasn't in JWT
+            $uStmt = $this->db->prepare('SELECT language_pref FROM users WHERE id=?');
+            $uStmt->execute([$user['id']]);
+            $user['language_pref'] = $uStmt->fetchColumn() ?: 'en';
         }
 
         // Generate ticket number via stored procedure
@@ -43,11 +50,14 @@ class TicketController {
         $this->notifyDeptStaff($data['department_id'], $ticketId, $ticketNum, $data['title'], $user);
 
         // Send email to student
-        $deptStmt = $this->db->prepare('SELECT name_en FROM departments WHERE id=?');
+        $langPref = $user['language_pref'] ?? 'en';
+        $deptStmt = $this->db->prepare('SELECT name_en, name_fr FROM departments WHERE id=?');
         $deptStmt->execute([$data['department_id']]);
-        $deptName = $deptStmt->fetchColumn();
-        $body = mailTemplateTicketCreated($user['name'], $ticketNum, $data['title'], $deptName);
-        @sendMail($user['email'], "Ticket Submitted – $ticketNum", $body);
+        $deptData = $deptStmt->fetch(PDO::FETCH_ASSOC);
+        $deptName = str_starts_with($langPref, 'fr') ? ($deptData['name_fr'] ?? 'Département') : ($deptData['name_en'] ?? 'Department');
+        $body = mailTemplateTicketCreated($user['name'], $ticketNum, $data['title'], $deptName, $langPref);
+        $subject = str_starts_with($langPref, 'fr') ? "Ticket Soumis - $ticketNum" : "Ticket Submitted - $ticketNum";
+        @sendMail($user['email'], $subject, $body);
 
         $ticket = $this->fetchTicket($ticketId);
         $this->respond(201,true,'Ticket created successfully', ['ticket'=>$ticket]);
@@ -191,12 +201,14 @@ class TicketController {
         );
 
         // Email student
-        $sStmt = $this->db->prepare('SELECT email, CONCAT(first_name,\' \',last_name) AS name FROM users WHERE id=?');
+        $sStmt = $this->db->prepare('SELECT email, CONCAT(first_name,\' \',last_name) AS name, language_pref FROM users WHERE id=?');
         $sStmt->execute([$ticket['student_id']]);
         $student = $sStmt->fetch();
         if ($student) {
-            $body = mailTemplateStatusUpdate($student['name'],$ticket['ticket_number'],$data['status'],$data['message'] ?? '');
-            @sendMail($student['email'],"Ticket Update – {$ticket['ticket_number']}",$body);
+            $langPref = $student['language_pref'] ?? 'en';
+            $body = mailTemplateStatusUpdate($student['name'],$ticket['ticket_number'],$data['status'],$data['message'] ?? '', $langPref);
+            $subject = str_starts_with($langPref, 'fr') ? "Mise à jour du Ticket - {$ticket['ticket_number']}" : "Ticket Update - {$ticket['ticket_number']}";
+            @sendMail($student['email'], $subject, $body);
         }
 
         $this->respond(200,true,'Status updated successfully');
@@ -261,6 +273,67 @@ class TicketController {
         );
         $stmt->execute([$id,$user['id'],$file['name'],'uploads/'.$unique,$file['type'],$file['size']]);
         $this->respond(201,true,'File uploaded',['file_name'=>$file['name'],'path'=>'uploads/'.$unique]);
+    }
+
+    public function remindStaff(array $user, int $id): void {
+        // Only students can remind
+        AuthMiddleware::requireRole($user, ['student']);
+
+        $ticket = $this->fetchTicket($id);
+        if (!$ticket) { $this->respond(404, false, 'Ticket not found'); return; }
+
+        // Only owner can remind
+        if ((int)$ticket['student_id'] !== $user['id']) {
+            $this->respond(403, false, 'Access denied'); return;
+        }
+
+        // Only pending / in_progress tickets
+        if (!in_array($ticket['status'], ['pending', 'in_progress'], true)) {
+            $this->respond(400, false, 'You can only remind staff on pending or in-progress tickets'); return;
+        }
+
+        // 24-hour cooldown: check last reminder system message in ticket_messages
+        $cooldownStmt = $this->db->prepare(
+            "SELECT id FROM ticket_messages
+             WHERE ticket_id = ? AND sender_id = ? AND message LIKE '⏰ Student sent a reminder%'
+             AND created_at >= NOW() - INTERVAL 24 HOUR
+             LIMIT 1"
+        );
+        $cooldownStmt->execute([$id, $user['id']]);
+        if ($cooldownStmt->fetch()) {
+            $this->respond(429, false, 'You already sent a reminder in the last 24 hours. Please wait before sending another.'); return;
+        }
+
+        // Fetch student name for notification message
+        if (empty($user['name'])) {
+            $uStmt = $this->db->prepare("SELECT CONCAT(first_name,' ',last_name) AS name FROM users WHERE id=?");
+            $uStmt->execute([$user['id']]);
+            $user['name'] = $uStmt->fetchColumn() ?: 'Student';
+        }
+
+        // Notify all department staff using 'system' type which is valid in the database enum constraint
+        $sStmt = $this->db->prepare('SELECT user_id FROM staff_departments WHERE department_id=?');
+        $sStmt->execute([$ticket['department_id']]);
+        $staffList = $sStmt->fetchAll();
+        foreach ($staffList as $s) {
+            $this->createNotification(
+                (int)$s['user_id'], $id, 'system',
+                '⏰ Reminder: Pending Ticket', '⏰ Rappel : Ticket en Attente',
+                "Student {$user['name']} is requesting a follow-up on ticket {$ticket['ticket_number']}: {$ticket['title']}",
+                "L'étudiant {$user['name']} demande un suivi sur le ticket {$ticket['ticket_number']} : {$ticket['title']}"
+            );
+        }
+
+        // Insert a visible system message in the thread
+        $systemMsg = '⏰ Student sent a reminder to department staff. Staff will respond shortly.';
+        $msgStmt = $this->db->prepare(
+            'INSERT INTO ticket_messages (ticket_id, sender_id, message, is_internal) VALUES (?, ?, ?, 0)'
+        );
+        $msgStmt->execute([$id, $user['id'], $systemMsg]);
+
+        $this->logAudit($user['id'], 'remind_staff', 'ticket', $id, [], ['action' => 'reminder_sent']);
+
+        $this->respond(200, true, 'Reminder sent to department staff successfully');
     }
 
     public function delete(array $user, int $id): void {

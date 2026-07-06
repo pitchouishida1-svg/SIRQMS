@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking, Modal
@@ -22,22 +22,29 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
   const isFr = i18n.language.startsWith('fr');
 
   const [ticket, setTicket] = useState<any>(null);
+  const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
-  const [isInternal, setIsInternal] = useState(false); // internal note option
+  const [isInternal, setIsInternal] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [statusToUpdate, setStatusToUpdate] = useState('');
   const [statusNote, setStatusNote] = useState('');
 
   const scrollRef = useRef<ScrollView>(null);
+  const lastMsgIdRef = useRef<number>(0);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadTicket = async () => {
     try {
       const res = await api.get(`/tickets/${ticketId}`);
       if (res.data.success) {
-        setTicket(res.data.data.ticket || res.data.data);
+        const tk = res.data.data.ticket || res.data.data;
+        setTicket(tk);
+        const msgs: any[] = tk.messages || [];
+        setMessages(msgs);
+        if (msgs.length > 0) lastMsgIdRef.current = msgs[msgs.length - 1].id;
       }
     } catch (e: any) {
       Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
@@ -47,24 +54,64 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
     }
   };
 
+  // Lightweight poll — only check for new messages
+  const pollMessages = useCallback(async () => {
+    try {
+      const res = await api.get(`/tickets/${ticketId}`);
+      if (res.data.success) {
+        const fresh: any[] = (res.data.data.ticket || res.data.data).messages || [];
+        if (fresh.length > 0 && fresh[fresh.length - 1].id !== lastMsgIdRef.current) {
+          setMessages(fresh);
+          lastMsgIdRef.current = fresh[fresh.length - 1].id;
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+        }
+      }
+    } catch (_) {}
+  }, [ticketId]);
+
   useEffect(() => {
     loadTicket();
   }, [ticketId]);
 
+  // Start polling on mount, stop on unmount
+  useEffect(() => {
+    pollingRef.current = setInterval(pollMessages, 4000);
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [pollMessages]);
+
   const handleSendReply = async () => {
     if (!reply.trim()) return;
     setSending(true);
+    // Optimistically append the message immediately
+    const optimistic = {
+      id: Date.now(),
+      sender_id: currentUser?.id,
+      sender_name: `${currentUser?.first_name} ${currentUser?.last_name}`,
+      sender_role: 'staff',
+      message: reply.trim(),
+      created_at: new Date().toISOString(),
+      is_internal: isInternal ? 1 : 0,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+    const sentText = reply.trim();
+    const wasInternal = isInternal;
+    setReply('');
+    setIsInternal(false);
     try {
       const res = await api.post(`/tickets/${ticketId}/messages`, {
-        message: reply.trim(),
-        is_internal: isInternal ? 1 : 0
+        message: sentText,
+        is_internal: wasInternal ? 1 : 0,
       });
       if (res.data.success) {
-        setReply('');
-        setIsInternal(false);
-        await loadTicket();
+        await pollMessages();
       }
     } catch (e: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      setReply(sentText);
+      setIsInternal(wasInternal);
       Alert.alert(t('error'), e.response?.data?.message || t('err_server'));
     } finally {
       setSending(false);
@@ -200,10 +247,10 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
 
         {/* Message Thread */}
         <Text style={styles.threadHeading}>{t('communication_thread')}</Text>
-        {ticket.messages && ticket.messages.length === 0 ? (
+        {messages.length === 0 ? (
           <Text style={styles.emptyThreadText}>{t('no_conversation')}</Text>
         ) : (
-          ticket.messages?.map((msg: any) => {
+          messages.map((msg: any) => {
             const isMe = msg.sender_id === currentUser?.id;
             const isNote = msg.is_internal === 1 || msg.is_internal === true;
             return (
@@ -220,7 +267,7 @@ export default function StaffTicketDetailScreen({ route, navigation }: any) {
                     {isMe ? t('you') : msg.sender_name} {isNote && ` ${t('internal_note_caps')}`}
                   </Text>
                   <Text style={styles.bubbleRole}>
-                    {isMe ? 'Staff' : msg.sender_role.toUpperCase()}
+                    {isMe ? 'Staff' : msg.sender_role?.toUpperCase()}
                   </Text>
                 </View>
                 <Text style={[styles.bubbleText, isMe && { color: '#fff' }]}>{msg.message}</Text>

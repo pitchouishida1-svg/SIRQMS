@@ -15,6 +15,7 @@ export interface User {
   program_id?: number;
   section?: string;
   level?: string;
+  year_of_study?: number;
   school?: {
     id: number;
     code?: string;

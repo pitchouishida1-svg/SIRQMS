@@ -1,19 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
-  ActivityIndicator, RefreshControl, ScrollView,
+  RefreshControl, ScrollView,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
-import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+import { useTheme, Typography, Spacing, Radius, Shadow } from '../../theme';
 import { formatDate, formatTime, getTicketAge, getPriorityColor, getPriorityLabel } from '../../utils/dateUtils';
-
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  pending:     { bg: '#fff3e0', text: '#e65100' },
-  in_progress: { bg: '#e3f2fd', text: '#0d47a1' },
-  resolved:    { bg: '#e8f5e9', text: '#1b5e20' },
-  rejected:    { bg: '#fce4ec', text: '#880e4f' },
-};
+import { Skeleton } from '../../components/Skeleton';
+import { EmptyState } from '../../components/EmptyState';
 
 export default function MyTicketsScreen({ navigation }: any) {
   const { t, i18n } = useTranslation();
@@ -24,6 +19,9 @@ export default function MyTicketsScreen({ navigation }: any) {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'priority'>('newest');
   const currentLang = i18n.language || 'en';
+  
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
 
   const loadTickets = async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
@@ -74,7 +72,7 @@ export default function MyTicketsScreen({ navigation }: any) {
   };
 
   const renderItem = ({ item }: { item: any }) => {
-    const sc = STATUS_COLORS[item.status] || STATUS_COLORS.pending;
+    const sc = colors.status[item.status as keyof typeof colors.status] || colors.status.pending;
     const priorityColor = getPriorityColor(item.priority);
     const age = getTicketAge(item.created_at, currentLang);
     
@@ -131,7 +129,7 @@ export default function MyTicketsScreen({ navigation }: any) {
           <TextInput
             style={styles.searchInput}
             placeholder={t('search_placeholder') || 'Search by ticket # or title...'}
-            placeholderTextColor={Colors.textLight}
+            placeholderTextColor={colors.textLight}
             value={search}
             onChangeText={setSearch}
           />
@@ -184,8 +182,11 @@ export default function MyTicketsScreen({ navigation }: any) {
       </View>
 
       {loading && !refreshing ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+        <View style={styles.list}>
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
         </View>
       ) : (
         <FlatList
@@ -193,15 +194,15 @@ export default function MyTicketsScreen({ navigation }: any) {
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <Text style={styles.emptyIcon}>📭</Text>
-              <Text style={styles.emptyText}>{t('no_tickets') || 'No tickets found'}</Text>
-              <TouchableOpacity style={styles.submitBtn} onPress={() => navigation.navigate('SubmitTicket')}>
-                <Text style={styles.submitBtnText}>{t('submit_new_ticket') || 'Submit New Ticket'}</Text>
-              </TouchableOpacity>
-            </View>
+            <EmptyState
+              iconName="ticket-outline"
+              title={t('no_tickets') || 'No tickets found'}
+              description={t('no_tickets_desc') || "You haven't submitted any tickets yet."}
+              buttonText={t('submit_new_ticket') || 'Submit New Ticket'}
+              onButtonPress={() => navigation.navigate('SubmitTicket')}
+            />
           }
         />
       )}
@@ -209,44 +210,39 @@ export default function MyTicketsScreen({ navigation }: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  root:        { flex: 1, backgroundColor: Colors.bg },
-  header:      { backgroundColor: Colors.card, paddingHorizontal: Spacing.base, paddingTop: 40, paddingBottom: Spacing.md, ...Shadow.sm },
+const getStyles = (colors: any) => StyleSheet.create({
+  root:        { flex: 1, backgroundColor: colors.bg },
+  header:      { backgroundColor: colors.card, paddingHorizontal: Spacing.base, paddingTop: 40, paddingBottom: Spacing.md, ...Shadow.sm },
   backBtn:     { marginBottom: Spacing.xs },
-  backText:    { color: Colors.primary, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold },
-  headerTitle: { fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, color: Colors.text, marginBottom: Spacing.md },
+  backText:    { color: colors.primary, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold },
+  headerTitle: { fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, color: colors.text, marginBottom: Spacing.md },
   searchRow:   { flexDirection: 'row', gap: 8 },
-  searchInput: { flex: 1, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 8, fontSize: Typography.sizes.sm, color: Colors.text },
-  filterRow:   { backgroundColor: Colors.card, borderBottomWidth: 1, borderColor: Colors.border },
+  searchInput: { flex: 1, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 8, fontSize: Typography.sizes.sm, color: colors.text },
+  filterRow:   { backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border },
   filterScroll:{ paddingHorizontal: Spacing.sm, paddingVertical: Spacing.sm, gap: 6 },
-  filterTab:   { paddingHorizontal: 16, paddingVertical: 8, borderRadius: Radius.full, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border },
-  filterTabActive:{ backgroundColor: Colors.primary, borderColor: Colors.primary },
-  filterTabText:{ fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.medium },
+  filterTab:   { paddingHorizontal: 16, paddingVertical: 8, borderRadius: Radius.full, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border },
+  filterTabActive:{ backgroundColor: colors.primary, borderColor: colors.primary },
+  filterTabText:{ fontSize: Typography.sizes.xs, color: colors.textSecondary, fontWeight: Typography.weights.medium },
   filterTabTextActive:{ color: '#fff', fontWeight: Typography.weights.semibold },
-  sortRow:     { backgroundColor: Colors.card, borderBottomWidth: 1, borderColor: Colors.border, paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sortLabel:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold, color: Colors.text, marginRight: 6 },
-  sortBtn:     { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border },
-  sortBtnActive:{ backgroundColor: Colors.accent, borderColor: Colors.accent },
-  sortBtnText: { fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.medium },
+  sortRow:     { backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sortLabel:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold, color: colors.text, marginRight: 6 },
+  sortBtn:     { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border },
+  sortBtnActive:{ backgroundColor: colors.accent, borderColor: colors.accent },
+  sortBtnText: { fontSize: Typography.sizes.xs, color: colors.textSecondary, fontWeight: Typography.weights.medium },
   sortBtnTextActive:{ color: '#fff', fontWeight: Typography.weights.semibold },
   center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
   list:        { padding: Spacing.base, paddingBottom: 40 },
-  card:        { backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, marginBottom: 12, ...Shadow.sm },
+  card:        { backgroundColor: colors.card, borderRadius: Radius.md, padding: Spacing.md, marginBottom: 12, ...Shadow.sm },
   cardHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  ticketNum:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold, color: Colors.primary },
-  ageText:     { fontSize: Typography.sizes.xs, color: Colors.textSecondary, marginTop: 2 },
+  ticketNum:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold, color: colors.primary },
+  ageText:     { fontSize: Typography.sizes.xs, color: colors.textSecondary, marginTop: 2 },
   statusBadge: { borderRadius: Radius.full, paddingHorizontal: 10, paddingVertical: 3 },
   statusText:  { fontSize: Typography.sizes.xs, fontWeight: Typography.weights.semibold },
-  title:       { fontSize: Typography.sizes.base, fontWeight: Typography.weights.semibold, color: Colors.text, marginBottom: 4 },
-  dept:        { fontSize: Typography.sizes.sm, color: Colors.textSecondary, marginBottom: Spacing.md },
-  cardFooter:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: Colors.border, paddingTop: Spacing.sm, gap: 8 },
-  typeText:    { fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.semibold },
+  title:       { fontSize: Typography.sizes.base, fontWeight: Typography.weights.semibold, color: colors.text, marginBottom: 4 },
+  dept:        { fontSize: Typography.sizes.sm, color: colors.textSecondary, marginBottom: Spacing.md },
+  cardFooter:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.border, paddingTop: Spacing.sm, gap: 8 },
+  typeText:    { fontSize: Typography.sizes.xs, color: colors.textSecondary, fontWeight: Typography.weights.semibold },
   priorityBadge:{ borderRadius: Radius.full, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1 },
   priorityText:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.semibold },
-  dateText:    { fontSize: Typography.sizes.xs, color: Colors.textLight },
-  emptyBox:    { alignItems: 'center', padding: Spacing.xxxl, marginTop: 40 },
-  emptyIcon:   { fontSize: 64, marginBottom: Spacing.md },
-  emptyText:   { fontSize: Typography.sizes.base, color: Colors.textSecondary, marginBottom: Spacing.xl },
-  submitBtn:   { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingHorizontal: Spacing.xl, paddingVertical: 12 },
-  submitBtnText:{ color: '#fff', fontWeight: Typography.weights.bold },
+  dateText:    { fontSize: Typography.sizes.xs, color: colors.textLight },
 });

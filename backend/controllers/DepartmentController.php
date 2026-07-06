@@ -29,8 +29,9 @@ class DepartmentController {
         $params = [$schoolId];
         $where  = ['school_id=?','is_active=1'];
         if (!empty($_GET['section'])) { $where[] = 'section IN (?,\'both\')'; $params[] = $_GET['section']; }
+        if (!empty($_GET['level'])) { $where[] = 'level=?'; $params[] = $_GET['level']; }
         $whereStr = implode(' AND ',$where);
-        $stmt = $this->db->prepare("SELECT * FROM programs WHERE $whereStr ORDER BY level,name_en");
+        $stmt = $this->db->prepare("SELECT * FROM programs WHERE $whereStr ORDER BY name_en, name_fr");
         $stmt->execute($params);
         $this->respond(200,true,'OK',['programs'=>$stmt->fetchAll()]);
     }

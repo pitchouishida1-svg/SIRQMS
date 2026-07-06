@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Image
+  ScrollView, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Image,
+  Modal, FlatList
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import * as DocumentPicker from 'expo-document-picker';
@@ -9,6 +10,13 @@ import api, { BASE_URL } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { confirmLogout, logoutCurrentUser } from '../../services/auth';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+
+const FALLBACK_SCHOOLS = [
+  { id: 1, code: 'ESG' },
+  { id: 2, code: 'ISTA' },
+  { id: 3, code: 'ISA' },
+  { id: 4, code: 'ISBB' },
+];
 
 export default function ProfileScreen({ navigation }: any) {
   const { t, i18n } = useTranslation();
@@ -21,6 +29,91 @@ export default function ProfileScreen({ navigation }: any) {
   const [email, setEmail] = useState(user?.email || '');
   const [updating, setUpdating] = useState(false);
   const [uploadingPic, setUploadingPic] = useState(false);
+
+  // Schools and programs for students
+  const [schools, setSchools] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedSchool, setSelectedSchool] = useState<number | null>(user?.school_id || null);
+  const [selectedProgram, setSelectedProgram] = useState<number | null>(user?.program_id || null);
+  const [programDropdownOpen, setProgramDropdownOpen] = useState(false);
+  const [loadingDropdowns, setLoadingDropdowns] = useState(false);
+  const [initialProgramLoaded, setInitialProgramLoaded] = useState(false);
+
+  useEffect(() => {
+    const fetchSchools = async () => {
+      setLoadingDropdowns(true);
+      try {
+        const res = await api.get('/schools');
+        if (res.data.success) {
+          setSchools(res.data.data.schools || res.data.data || []);
+        }
+      } catch (e) {
+        console.error('Failed to load schools', e);
+      } finally {
+        setLoadingDropdowns(false);
+      }
+    };
+
+    const loadProfile = async () => {
+      try {
+        const res = await api.get('/profile');
+        if (res.data.success && res.data.data?.profile) {
+          const prof = res.data.data.profile;
+          setFirstName(prof.first_name || '');
+          setLastName(prof.last_name || '');
+          setEmail(prof.email || '');
+          if (prof.school_id) setSelectedSchool(Number(prof.school_id));
+          if (prof.program_id) {
+            setSelectedProgram(Number(prof.program_id));
+            setInitialProgramLoaded(true);
+          }
+          
+          // Also patch the auth store
+          await useAuthStore.getState().updateUser({
+            school_id: prof.school_id ? Number(prof.school_id) : null,
+            program_id: prof.program_id ? Number(prof.program_id) : undefined,
+            student_id: prof.student_id,
+            level: prof.level,
+            section: prof.section,
+          });
+        }
+      } catch (e) {
+        console.error('Failed to load profile details', e);
+      }
+    };
+
+    fetchSchools();
+    loadProfile();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSchool) {
+      setPrograms([]);
+      setSelectedProgram(null);
+      return;
+    }
+    const fetchPrograms = async () => {
+      try {
+        const res = await api.get(`/schools/${selectedSchool}/programs`);
+        if (res.data.success) {
+          const prgs = res.data.data.programs || res.data.data || [];
+          setPrograms(prgs);
+          
+          if (initialProgramLoaded) {
+            const hasProg = prgs.some((p: any) => p.id === selectedProgram);
+            if (!hasProg) {
+              setSelectedProgram(null);
+            }
+          } else {
+            setInitialProgramLoaded(true);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load programs', e);
+      }
+    };
+    fetchPrograms();
+  }, [selectedSchool]);
 
   // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
@@ -38,21 +131,54 @@ export default function ProfileScreen({ navigation }: any) {
       return;
     }
 
+    if (user?.role === 'student' && selectedSchool && !selectedProgram) {
+      Alert.alert(
+        t('error') || 'Error',
+        i18n.language.startsWith('fr')
+          ? 'Veuillez choisir votre programme académique pour l\'école sélectionnée.'
+          : 'Please choose your academic program for the selected school.'
+      );
+      return;
+    }
+
     setUpdating(true);
     try {
-      const res = await api.put('/profile', {
+      const payload: any = {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email: email.trim()
-      });
+      };
+
+      if (user?.role === 'student') {
+        payload.school_id = selectedSchool;
+        payload.program_id = selectedProgram;
+      }
+
+      const res = await api.put('/profile', payload);
 
       if (res.data.success) {
         // Update user in store (retain token)
-        await useAuthStore.getState().updateUser({
+        const updatedFields: any = {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           email: email.trim()
-        });
+        };
+
+        if (user?.role === 'student') {
+          updatedFields.school_id = selectedSchool;
+          updatedFields.program_id = selectedProgram || undefined;
+          
+          const matchedSchool = schools.find(s => s.id === selectedSchool) || FALLBACK_SCHOOLS.find(s => s.id === selectedSchool);
+          updatedFields.school = selectedSchool ? {
+            id: selectedSchool,
+            code: matchedSchool?.code,
+            name_en: matchedSchool?.name_en,
+            name_fr: matchedSchool?.name_fr,
+            logo_url: matchedSchool?.logo_url,
+          } : null;
+        }
+
+        await useAuthStore.getState().updateUser(updatedFields);
         Alert.alert(t('success') || 'Success', i18n.language.startsWith('fr') ? 'Profil mis à jour avec succès' : 'Profile updated successfully');
       } else {
         Alert.alert(t('error') || 'Error', res.data.message || (i18n.language.startsWith('fr') ? 'Échec de la mise à jour' : 'Update failed'));
@@ -270,6 +396,60 @@ export default function ProfileScreen({ navigation }: any) {
             </View>
           )}
 
+          {user?.role === 'student' && (
+            <View style={{ borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: Spacing.md, marginTop: Spacing.sm }}>
+              <Text style={[styles.sectionHeading, { marginBottom: Spacing.sm }]}>{t('academic_information') || (i18n.language.startsWith('fr') ? 'Informations Académiques' : 'Academic Information')}</Text>
+
+              {/* School selection */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>{t('school') || 'School / Institute'}</Text>
+                {loadingDropdowns ? (
+                  <ActivityIndicator color={Colors.primary} style={{ margin: 10 }} />
+                ) : (
+                  <View style={styles.schoolSelector}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
+                      {(schools.length ? schools : FALLBACK_SCHOOLS).map((school) => (
+                        <TouchableOpacity
+                          key={school.id}
+                          style={[styles.chip, selectedSchool === school.id && styles.chipActive]}
+                          onPress={() => setSelectedSchool(school.id)}
+                        >
+                          <Text style={[styles.chipText, selectedSchool === school.id && styles.chipTextActive]}>
+                            {school.code || school.name_en}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    <Text style={styles.helperText}>
+                      {selectedSchool 
+                        ? `${i18n.language.startsWith('fr') ? 'Sélectionné' : 'Selected'}: ${(schools.find((s) => s.id === selectedSchool) || FALLBACK_SCHOOLS.find((s) => s.id === selectedSchool))?.code}` 
+                        : (i18n.language.startsWith('fr') ? 'Veuillez choisir votre école.' : 'Please choose your school before selecting program.')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Program selection */}
+              {selectedSchool !== null && programs.length > 0 && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>{t('program') || 'Academic Program'}</Text>
+                  <TouchableOpacity
+                    style={styles.dropdownButton}
+                    activeOpacity={0.7}
+                    onPress={() => setProgramDropdownOpen(true)}
+                  >
+                    <Text style={[styles.dropdownButtonText, !selectedProgram && { color: Colors.textLight }]}>
+                      {selectedProgram
+                        ? (programs.find((p) => p.id === selectedProgram)?.name_en || programs.find((p) => p.id === selectedProgram)?.code)
+                        : (t('select_program') || (i18n.language.startsWith('fr') ? 'Sélectionner un programme' : 'Select Program'))}
+                    </Text>
+                    <Text style={styles.dropdownIcon}>▼</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          )}
+
           <TouchableOpacity
             style={[styles.saveBtn, updating && styles.btnDisabled]}
             onPress={handleUpdateProfile}
@@ -332,6 +512,52 @@ export default function ProfileScreen({ navigation }: any) {
         <TouchableOpacity style={styles.logoutBtn} onPress={() => confirmLogout(handleLogout)}>
           <Text style={styles.logoutBtnText}>{t('logout_account') || 'Logout Account'}</Text>
         </TouchableOpacity>
+
+        {/* Program Selection Modal */}
+        <Modal
+          visible={programDropdownOpen}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={() => setProgramDropdownOpen(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.dropdownModalContainer}>
+              <View style={styles.dropdownHeader}>
+                <Text style={styles.dropdownTitle}>
+                  {t('select_program') || (i18n.language.startsWith('fr') ? 'Sélectionner un programme' : 'Select Program')}
+                </Text>
+                <TouchableOpacity onPress={() => setProgramDropdownOpen(false)}>
+                  <Text style={styles.dropdownClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <FlatList
+                data={programs}
+                keyExtractor={(item) => item.id.toString()}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={[
+                      styles.dropdownItem,
+                      selectedProgram === item.id && styles.dropdownItemActive,
+                    ]}
+                    onPress={() => {
+                      setSelectedProgram(item.id);
+                      setProgramDropdownOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownItemText,
+                        selectedProgram === item.id && styles.dropdownItemTextActive,
+                      ]}
+                    >
+                      {i18n.language.startsWith('fr') ? item.name_fr || item.name_en : item.name_en} ({item.level})
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              />
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -371,4 +597,79 @@ const styles = StyleSheet.create({
   saveBtnText: { color: '#fff', fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold },
   logoutBtn:   { backgroundColor: '#ffebee', borderRadius: Radius.md, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: '#ffcdd2', marginTop: Spacing.md },
   logoutBtnText:{ color: Colors.danger, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold },
+  chipScroll:{ marginVertical: 4 },
+  chipRow:   { alignItems: 'center', paddingVertical: 4 },
+  schoolSelector:{ marginTop: 4 },
+  helperText:{ fontSize: Typography.sizes.xs, color: Colors.textLight, marginTop: 6 },
+  chip:      { paddingHorizontal: 14, paddingVertical: 10, borderRadius: Radius.full,
+               backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, marginRight: 10 },
+  chipActive:{ backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipText:  { fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.medium },
+  chipTextActive:{ color: '#fff', fontWeight: Typography.weights.semibold },
+  dropdownButton: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: Colors.inputBg,
+  },
+  dropdownButtonText: {
+    color: Colors.text,
+    fontSize: Typography.sizes.sm,
+    flex: 1,
+  },
+  dropdownIcon: {
+    color: Colors.textLight,
+    fontSize: 12,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  dropdownModalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: Radius.md,
+    maxHeight: '80%',
+    overflow: 'hidden',
+    ...Shadow.md,
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  dropdownTitle: {
+    fontSize: Typography.sizes.md,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  dropdownClose: {
+    fontSize: 20,
+    color: Colors.textLight,
+    paddingHorizontal: 8,
+  },
+  dropdownItem: {
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  dropdownItemActive: {
+    backgroundColor: Colors.primary + '10',
+  },
+  dropdownItemText: {
+    fontSize: Typography.sizes.sm,
+    color: Colors.text,
+  },
+  dropdownItemTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
 });

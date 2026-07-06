@@ -100,7 +100,8 @@ class AdminController {
 
     public function createUser(): void {
         $data = json_decode(file_get_contents('php://input'),true)??[];
-        $req  = ['first_name','last_name','email','username','password','role'];
+        // Note: password is NOT required — user sets it via OTP flow
+        $req  = ['first_name','last_name','email','username','role'];
         foreach ($req as $f) { if (empty($data[$f])) { $this->respond(400,false,"Field '$f' is required"); return; } }
         if (!in_array($data['role'],['staff','admin'])) { $this->respond(400,false,'Role must be staff or admin'); return; }
         if ($data['role'] === 'staff' && empty($data['school_id'])) {
@@ -120,15 +121,15 @@ class AdminController {
         $chk->execute([$data['email'],$data['username']]);
         if ($chk->fetch()) { $this->respond(409,false,'Email or username already exists'); return; }
 
-        $hash = password_hash($data['password'],PASSWORD_BCRYPT,['cost'=>12]);
         $this->db->beginTransaction();
         try {
+            // Insert with no password, password_set=0, is_active=0 (pending OTP activation)
             $stmt = $this->db->prepare(
-                'INSERT INTO users (username,email,password_hash,role,first_name,last_name,phone,language_pref,school_id,email_verified,is_active)
-                 VALUES (?,?,?,?,?,?,?,?,?,1,1)'
+                'INSERT INTO users (username,email,password_hash,role,first_name,last_name,phone,language_pref,school_id,email_verified,is_active,password_set)
+                 VALUES (?,?,?,?,?,?,?,?,?,1,0,0)'
             );
             $stmt->execute([
-                $data['username'],$data['email'],$hash,$data['role'],
+                $data['username'],$data['email'],'',  $data['role'],
                 $data['first_name'],$data['last_name'],$data['phone']??null,$data['language_pref']??'en',
                 !empty($data['school_id']) ? (int)$data['school_id'] : null
             ]);
@@ -141,12 +142,27 @@ class AdminController {
                 $ds->execute([$uid,$data['department_id'],$data['position']??null,(int)($data['is_head']??0)]);
             }
             $this->db->commit();
-            $this->respond(201,true,'User created successfully',['user_id'=>$uid]);
+
+            // Auto-send OTP activation email
+            $otp     = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $expires = date('Y-m-d H:i:s', strtotime('+15 minutes'));
+            $this->db->prepare('UPDATE users SET otp_code=?, otp_expires_at=? WHERE id=?')
+                     ->execute([$otp, $expires, $uid]);
+
+            $lang = $data['language_pref'] ?? 'en';
+            $html = mailTemplateOtp($data['first_name'], $otp, $lang);
+            $subj = str_starts_with($lang, 'fr')
+                ? 'IUG SIRQMS – Code d\'Activation de votre Compte'
+                : 'IUG SIRQMS – Activate Your Account';
+            sendMail($data['email'], $subj, $html);
+
+            $this->respond(201,true,'User created and activation email sent',['user_id'=>$uid]);
         } catch (Exception $e) {
             $this->db->rollBack();
             $this->respond(500,false,'Failed: '.$e->getMessage());
         }
     }
+
 
     public function updateUser(int $id): void {
         $data = json_decode(file_get_contents('php://input'),true)??[];
@@ -216,11 +232,64 @@ class AdminController {
         $this->respond(200,true,'User deactivated successfully');
     }
 
+    public function updateUserEmail(int $id): void {
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+
+        $newEmail = trim($data['email'] ?? '');
+        if (empty($newEmail)) {
+            $this->respond(400, false, 'Email address is required');
+            return;
+        }
+        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+            $this->respond(400, false, 'Invalid email address format');
+            return;
+        }
+
+        // Check target user exists
+        $userStmt = $this->db->prepare('SELECT id, email, first_name, last_name FROM users WHERE id = ? AND deleted_at IS NULL');
+        $userStmt->execute([$id]);
+        $target = $userStmt->fetch();
+        if (!$target) {
+            $this->respond(404, false, 'User not found');
+            return;
+        }
+
+        // No-op if same email
+        if (strtolower($target['email']) === strtolower($newEmail)) {
+            $this->respond(200, true, 'Email address is already set to that value');
+            return;
+        }
+
+        // Check uniqueness
+        $dupStmt = $this->db->prepare('SELECT id FROM users WHERE email = ? AND id != ?');
+        $dupStmt->execute([$newEmail, $id]);
+        if ($dupStmt->fetch()) {
+            $this->respond(409, false, 'This email address is already used by another account');
+            return;
+        }
+
+        $oldEmail = $target['email'];
+        $this->db->prepare('UPDATE users SET email = ?, email_verified = 1 WHERE id = ?')->execute([$newEmail, $id]);
+
+        // Audit notification to the affected user
+        $message = "Your email address has been updated by an administrator from $oldEmail to $newEmail.";
+        $this->db->prepare(
+            "INSERT INTO notifications (user_id, type, title, message, is_read, created_at)
+             VALUES (?, 'system', 'Email Address Updated', ?, 0, NOW())"
+        )->execute([$id, $message]);
+
+        $this->respond(200, true, 'Email address updated successfully', [
+            'user_id'   => $id,
+            'old_email' => $oldEmail,
+            'new_email' => $newEmail,
+        ]);
+    }
+
     public function getProfile(array $user): void {
         $stmt = $this->db->prepare(
             'SELECT u.id,u.username,u.email,u.first_name,u.last_name,u.phone,u.role,u.language_pref,u.last_login,u.created_at,
-                    u.school_id, u.profile_picture_url,
-                    s.student_id,s.academic_year,s.level,s.section,
+                    COALESCE(u.school_id, s.school_id) AS school_id, u.profile_picture_url,
+                    s.student_id,s.academic_year,s.level,s.section,s.program_id,
                     sc.name_en AS school_name_en, sc.name_fr AS school_name_fr, sc.logo_url AS school_logo_url,
                     p.name_en AS program_name_en, p.name_fr AS program_name_fr
              FROM users u
@@ -231,6 +300,10 @@ class AdminController {
         );
         $stmt->execute([$user['id']]);
         $profile = $stmt->fetch();
+        if ($profile) {
+            if ($profile['school_id'] !== null) $profile['school_id'] = (int)$profile['school_id'];
+            if (isset($profile['program_id']) && $profile['program_id'] !== null) $profile['program_id'] = (int)$profile['program_id'];
+        }
         if ($user['role']==='staff') {
             $ds = $this->db->prepare(
                 'SELECT sd.*,d.name_en,d.name_fr,d.code FROM staff_departments sd JOIN departments d ON d.id=sd.department_id WHERE sd.user_id=?'
@@ -246,6 +319,12 @@ class AdminController {
         $sets=[]; $params=[];
         foreach (['first_name','last_name','phone','language_pref'] as $f) {
             if (isset($data[$f])) { $sets[]="$f=?"; $params[]=$data[$f]; }
+        }
+        if ($user['role'] === 'student') {
+            if (isset($data['school_id'])) {
+                $sets[] = 'school_id=?';
+                $params[] = $data['school_id'];
+            }
         }
         if (!empty($data['password'])) {
             if (empty($data['current_password'])) {
@@ -263,9 +342,91 @@ class AdminController {
             $params[]=password_hash($data['password'],PASSWORD_BCRYPT,['cost'=>12]);
         }
         if (!empty($data['fcm_token'])) { $sets[]='fcm_token=?'; $params[]=$data['fcm_token']; }
-        if (empty($sets)) { $this->respond(400,false,'Nothing to update'); return; }
-        $params[]=$user['id'];
-        $this->db->prepare('UPDATE users SET '.implode(',',$sets).' WHERE id=?')->execute($params);
+
+        $hasStudentUpdates = ($user['role'] === 'student' && (isset($data['school_id']) || isset($data['program_id'])));
+        if (empty($sets) && !$hasStudentUpdates) { $this->respond(400,false,'Nothing to update'); return; }
+
+        if (!empty($sets)) {
+            $params[]=$user['id'];
+            $this->db->prepare('UPDATE users SET '.implode(',',$sets).' WHERE id=?')->execute($params);
+        }
+
+        if ($user['role'] === 'student') {
+            // Check if there is an entry in students
+            $stmt = $this->db->prepare('SELECT id FROM students WHERE user_id=?');
+            $stmt->execute([$user['id']]);
+            $studentTableId = $stmt->fetchColumn();
+
+            $schoolId = isset($data['school_id']) ? (int)$data['school_id'] : null;
+            $programId = isset($data['program_id']) ? (int)$data['program_id'] : null;
+
+            if (!$studentTableId) {
+                // We need to insert a new student record
+                if (!$schoolId) {
+                    $uStmt = $this->db->prepare('SELECT school_id FROM users WHERE id=?');
+                    $uStmt->execute([$user['id']]);
+                    $schoolId = (int)$uStmt->fetchColumn();
+                }
+
+                if ($schoolId && $programId) {
+                    // Let's get program level
+                    $pStmt = $this->db->prepare('SELECT level FROM programs WHERE id=?');
+                    $pStmt->execute([$programId]);
+                    $level = $pStmt->fetchColumn() ?: 'BTS';
+
+                    // Generate a matricule / student_id
+                    $year = date('Y');
+                    $codes = [1=>'ESG',2=>'ISTA',3=>'ISA',4=>'ISBB',5=>'LIC',6=>'MST'];
+                    $code  = $codes[$schoolId] ?? 'IUG';
+                    $count = $this->db->query("SELECT COUNT(*)+1 FROM students")->fetchColumn();
+                    $mat = sprintf('IUG-%s-%d-%04d', $code, $year, $count);
+
+                    $yearVal = (int)date('Y');
+                    $monthVal = (int)date('n');
+                    $academicYear = $monthVal >= 9 ? "$yearVal-" . ($yearVal+1) : ($yearVal-1) . "-$yearVal";
+
+                    $inst = $this->db->prepare(
+                        'INSERT INTO students (user_id, student_id, school_id, program_id, section, level, year_of_study, academic_year, enrollment_date)
+                         VALUES (?, ?, ?, ?, ?, ?, 1, ?, CURDATE())'
+                    );
+                    $inst->execute([
+                        $user['id'],
+                        $mat,
+                        $schoolId,
+                        $programId,
+                        'english', // default section
+                        $level,
+                        $academicYear
+                    ]);
+                }
+            } else {
+                // Update existing student record
+                $subSets = [];
+                $subParams = [];
+                if ($schoolId) {
+                    $subSets[] = 'school_id=?';
+                    $subParams[] = $schoolId;
+                }
+                if ($programId) {
+                    $subSets[] = 'program_id=?';
+                    $subParams[] = $programId;
+                    
+                    // Also update level based on program
+                    $pStmt = $this->db->prepare('SELECT level FROM programs WHERE id=?');
+                    $pStmt->execute([$programId]);
+                    $level = $pStmt->fetchColumn();
+                    if ($level) {
+                        $subSets[] = 'level=?';
+                        $subParams[] = $level;
+                    }
+                }
+                if (!empty($subSets)) {
+                    $subParams[] = $user['id'];
+                    $this->db->prepare('UPDATE students SET ' . implode(',', $subSets) . ' WHERE user_id=?')->execute($subParams);
+                }
+            }
+        }
+
         $this->respond(200,true,'Profile updated successfully');
     }
 

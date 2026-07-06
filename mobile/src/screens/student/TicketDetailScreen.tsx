@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking
@@ -23,44 +23,156 @@ export default function TicketDetailScreen({ route, navigation }: any) {
   const currentLang = i18n.language || 'en';
 
   const [ticket, setTicket] = useState<any>(null);
+  const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   const scrollRef = useRef<ScrollView>(null);
+  const lastMsgIdRef = useRef<number>(0);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const handleRemindStaff = () => {
+    if (Platform.OS === 'web') {
+      const confirmRemind = window.confirm(
+        t('remind_confirm_msg') || 'This will notify the department staff about your pending ticket.'
+      );
+      if (confirmRemind) {
+        performRemind();
+      }
+    } else {
+      Alert.alert(
+        t('remind_confirm_title') || 'Send Reminder?',
+        t('remind_confirm_msg') || 'This will notify the department staff about your pending ticket.',
+        [
+          { text: t('cancel') || 'Cancel', style: 'cancel' },
+          {
+            text: t('send') || 'Send',
+            onPress: performRemind
+          }
+        ]
+      );
+    }
+  };
+
+  const performRemind = async () => {
+    setReminding(true);
+    try {
+      const res = await api.post(`/tickets/${ticketId}/remind`);
+      if (res.data.success) {
+        if (Platform.OS === 'web') {
+          window.alert(t('remind_success') || 'Reminder sent! Staff have been notified.');
+        } else {
+          Alert.alert(t('success') || 'Success', t('remind_success') || 'Reminder sent! Staff have been notified.');
+        }
+        await loadTicket();
+      } else {
+        const errorMsg = res.data.message || 'Failed to send reminder';
+        if (Platform.OS === 'web') {
+          window.alert(errorMsg);
+        } else {
+          Alert.alert(t('error') || 'Error', errorMsg);
+        }
+      }
+    } catch (err: any) {
+      const status = err.response?.status;
+      const errorMsg = err.response?.data?.message || err.message;
+      if (status === 429) {
+        const cdMsg = t('remind_cooldown') || 'You already sent a reminder recently. Please wait 24 hours.';
+        if (Platform.OS === 'web') {
+          window.alert(cdMsg);
+        } else {
+          Alert.alert(t('warning') || 'Warning', cdMsg);
+        }
+      } else {
+        if (Platform.OS === 'web') {
+          window.alert(errorMsg);
+        } else {
+          Alert.alert(t('error') || 'Error', errorMsg);
+        }
+      }
+    } finally {
+      setReminding(false);
+    }
+  };
 
   const loadTicket = async () => {
     try {
       const res = await api.get(`/tickets/${ticketId}`);
       if (res.data.success) {
-        setTicket(res.data.data.ticket || res.data.data);
+        const t = res.data.data.ticket || res.data.data;
+        setTicket(t);
+        const msgs: any[] = t.messages || [];
+        setMessages(msgs);
+        if (msgs.length > 0) {
+          lastMsgIdRef.current = msgs[msgs.length - 1].id;
+        }
       }
     } catch (e: any) {
-      Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? 'Échec du chargement des détails du ticket' : 'Failed to load ticket details'));
+      Alert.alert('Error', e.response?.data?.message || 'Failed to load ticket details');
     } finally {
       setLoading(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
     }
   };
 
+  // Lightweight poll — only fetch messages, not the whole ticket
+  const pollMessages = useCallback(async () => {
+    try {
+      const res = await api.get(`/tickets/${ticketId}`);
+      if (res.data.success) {
+        const fresh: any[] = (res.data.data.ticket || res.data.data).messages || [];
+        if (fresh.length > 0 && fresh[fresh.length - 1].id !== lastMsgIdRef.current) {
+          setMessages(fresh);
+          lastMsgIdRef.current = fresh[fresh.length - 1].id;
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+        }
+      }
+    } catch (_) {}
+  }, [ticketId]);
+
   useEffect(() => {
     loadTicket();
   }, [ticketId]);
 
+  // Start polling when screen is open, stop on unmount
+  useEffect(() => {
+    pollingRef.current = setInterval(pollMessages, 4000);
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [pollMessages]);
+
   const handleSendReply = async () => {
     if (!reply.trim()) return;
     setSending(true);
+    // Optimistically append message while waiting for server
+    const optimistic = {
+      id: Date.now(),
+      sender_id: currentUser?.id,
+      sender_name: `${currentUser?.first_name} ${currentUser?.last_name}`,
+      sender_role: 'student',
+      message: reply.trim(),
+      created_at: new Date().toISOString(),
+      is_internal: 0,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+    const sentText = reply.trim();
+    setReply('');
     try {
-      const res = await api.post(`/tickets/${ticketId}/messages`, {
-        message: reply.trim()
-      });
+      const res = await api.post(`/tickets/${ticketId}/messages`, { message: sentText });
       if (res.data.success) {
-        setReply('');
-        await loadTicket();
+        // Refresh to get the real message id from server
+        await pollMessages();
       }
     } catch (e: any) {
-      Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? 'Échec de l\'envoi du message' : 'Failed to send message'));
+      // Remove optimistic message on failure
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      setReply(sentText);
+      Alert.alert(t('error') || 'Error', e.response?.data?.message || (currentLang === 'fr' ? "Échec de l'envoi du message" : 'Failed to send message'));
     } finally {
       setSending(false);
     }
@@ -229,15 +341,29 @@ export default function TicketDetailScreen({ route, navigation }: any) {
               ))}
             </View>
           )}
+
+          {currentUser?.role === 'student' && (ticket.status === 'pending' || ticket.status === 'in_progress') && (
+            <TouchableOpacity
+              style={styles.remindBtn}
+              onPress={handleRemindStaff}
+              disabled={reminding}
+            >
+              {reminding ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.remindBtnText}>{t('remind_staff_btn') || '🔔 Remind Staff'}</Text>
+              )}
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Message Thread */}
         <Text style={styles.threadHeading}>{t('communication_thread') || 'Communication Thread'}</Text>
         
-        {ticket.messages && ticket.messages.length === 0 ? (
+        {messages.length === 0 ? (
           <Text style={styles.emptyThreadText}>{t('no_conversation') || 'No conversation history yet. Staff will respond shortly.'}</Text>
         ) : (
-          ticket.messages?.map((msg: any) => {
+          messages.map((msg: any) => {
             const isMe = msg.sender_id === currentUser?.id;
             return (
               <View
@@ -252,7 +378,7 @@ export default function TicketDetailScreen({ route, navigation }: any) {
                     {isMe ? (currentLang === 'fr' ? 'Vous' : 'You') : msg.sender_name}
                   </Text>
                   <Text style={styles.bubbleRole}>
-                    {isMe ? (t('student_label') || 'Student') : msg.sender_role.toUpperCase()}
+                    {isMe ? (t('student_label') || 'Student') : msg.sender_role?.toUpperCase()}
                   </Text>
                 </View>
                 <Text style={[styles.bubbleText, isMe && { color: '#fff' }]}>{msg.message}</Text>
@@ -334,4 +460,21 @@ const styles = StyleSheet.create({
   sendBtnText: { color: '#fff', fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold },
   closedTray:  { backgroundColor: Colors.inputBg, paddingVertical: 16, borderTopWidth: 1, borderColor: Colors.border, alignItems: 'center' },
   closedText:  { fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.semibold },
+  remindBtn: {
+    backgroundColor: '#fff3e0',
+    borderColor: '#ffe0b2',
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  remindBtnText: {
+    color: '#e65100',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
+  },
 });

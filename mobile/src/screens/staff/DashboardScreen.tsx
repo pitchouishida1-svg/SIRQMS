@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  ActivityIndicator, RefreshControl, Dimensions
+  RefreshControl, Dimensions
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { confirmLogout, logoutCurrentUser } from '../../services/auth';
-import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+import { useTheme, Typography, Spacing, Radius, Shadow } from '../../theme';
+import { Skeleton } from '../../components/Skeleton';
+import { EmptyState } from '../../components/EmptyState';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const { width } = Dimensions.get('window');
 
@@ -33,22 +36,23 @@ const SCHOOL_CODES_BY_ID: Record<number, string> = {
   3: 'ISA',
 };
 
-const StatCard = ({ label, value, color, suffix = '' }: { label: string; value: string | number; color: string; suffix?: string }) => (
+const StatCard = ({ label, value, color, suffix = '', styles, colors }: any) => (
   <View style={styles.statCard}>
     <Text style={[styles.statValue, { color }]}>{value}{suffix}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
+    <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{label}</Text>
   </View>
 );
 
 export default function StaffDashboard({ navigation }: any) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const clearAuth = useAuthStore((s) => s.clearAuth);
   const updateUser = useAuthStore((s) => s.updateUser);
   
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
 
   const loadDashboard = async () => {
     try {
@@ -59,7 +63,6 @@ export default function StaffDashboard({ navigation }: any) {
       if (dashRes.data.success) {
         setData(dashRes.data.data);
       }
-      // Keep local user store fresh with the latest school_id from server
       if (meRes.data.success && meRes.data.data?.user) {
         await updateUser({
           school_id: meRes.data.data.user.school_id,
@@ -89,8 +92,19 @@ export default function StaffDashboard({ navigation }: any) {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+      <View style={styles.root}>
+        <View style={styles.headerBg}>
+           <Skeleton width="50%" height={24} style={{marginBottom: 8}} />
+           <Skeleton width="30%" height={16} />
+        </View>
+        <View style={{padding: Spacing.base}}>
+          <View style={styles.statsGrid}>
+            <Skeleton height={80} style={{flex: 1, minWidth: width / 2 - 20, margin: 6}} />
+            <Skeleton height={80} style={{flex: 1, minWidth: width / 2 - 20, margin: 6}} />
+            <Skeleton height={80} style={{flex: 1, minWidth: width / 2 - 20, margin: 6}} />
+            <Skeleton height={80} style={{flex: 1, minWidth: width / 2 - 20, margin: 6}} />
+          </View>
+        </View>
       </View>
     );
   }
@@ -122,9 +136,8 @@ export default function StaffDashboard({ navigation }: any) {
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
     >
-      {/* Header */}
       <View style={styles.headerBg}>
         <View style={styles.headerRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
@@ -145,15 +158,13 @@ export default function StaffDashboard({ navigation }: any) {
         </View>
       </View>
 
-      {/* Main Stats Grid */}
       <View style={styles.statsGrid}>
-        <StatCard label={t('total_tickets')} value={total} color={Colors.primary} />
-        <StatCard label={t('pending_tickets')} value={byStatus.pending} color="#e65100" />
-        <StatCard label={t('in_progress_tickets')} value={byStatus.in_progress} color="#0d47a1" />
-        <StatCard label={t('resolved_tickets')} value={byStatus.resolved} color="#1b5e20" />
+        <StatCard label={t('total_tickets')} value={total} color={colors.primary} styles={styles} colors={colors} />
+        <StatCard label={t('pending_tickets')} value={byStatus.pending} color="#e65100" styles={styles} colors={colors} />
+        <StatCard label={t('in_progress_tickets')} value={byStatus.in_progress} color="#0d47a1" styles={styles} colors={colors} />
+        <StatCard label={t('resolved_tickets')} value={byStatus.resolved} color="#1b5e20" styles={styles} colors={colors} />
       </View>
 
-      {/* Performance Cards */}
       <View style={styles.row}>
         <View style={[styles.perfCard, { flex: 1, marginRight: 8 }]}>
           <Text style={styles.perfVal}>{data?.avg_resolution_hours ?? 0}h</Text>
@@ -165,7 +176,6 @@ export default function StaffDashboard({ navigation }: any) {
         </View>
       </View>
 
-      {/* Quick Navigation Actions */}
       <Text style={styles.sectionTitle}>{t('management_console')}</Text>
       <View style={styles.actionsRow}>
         <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('StaffInbox')}>
@@ -182,12 +192,13 @@ export default function StaffDashboard({ navigation }: any) {
         </TouchableOpacity>
       </View>
 
-      {/* Recent Activity Log */}
       <Text style={styles.sectionTitle}>{t('recent_activity')}</Text>
       {(!data?.recent_activity || data.recent_activity.length === 0) ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>{t('no_recent_activity')}</Text>
-        </View>
+        <EmptyState
+          iconName="history"
+          title={t('no_recent_activity')}
+          description=""
+        />
       ) : (
         data.recent_activity.map((act: any, idx: number) => (
           <View key={idx} style={styles.activityCard}>
@@ -196,11 +207,11 @@ export default function StaffDashboard({ navigation }: any) {
               <Text style={styles.actText}>
                 {isFr ? (
                   <>
-                    Le statut du ticket <Text style={styles.bold}>{act.ticket_number}</Text> de l'étudiant <Text style={styles.bold}>{act.student_name}</Text> a été mis à jour en <Text style={[styles.bold, { color: Colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
+                    Le statut du ticket <Text style={styles.bold}>{act.ticket_number}</Text> de l'étudiant <Text style={styles.bold}>{act.student_name}</Text> a été mis à jour en <Text style={[styles.bold, { color: colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
                   </>
                 ) : (
                   <>
-                    Student <Text style={styles.bold}>{act.student_name}</Text>'s ticket <Text style={styles.bold}>{act.ticket_number}</Text> status updated to <Text style={[styles.bold, { color: Colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
+                    Student <Text style={styles.bold}>{act.student_name}</Text>'s ticket <Text style={styles.bold}>{act.ticket_number}</Text> status updated to <Text style={[styles.bold, { color: colors.primary }]}>{t('status_' + act.status).toUpperCase()}</Text>
                   </>
                 )}
               </Text>
@@ -213,40 +224,36 @@ export default function StaffDashboard({ navigation }: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  root:        { flex: 1, backgroundColor: Colors.bg },
+const getStyles = (colors: any) => StyleSheet.create({
+  root:        { flex: 1, backgroundColor: colors.bg },
   content:     { paddingBottom: 40 },
   center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  headerBg:    { backgroundColor: Colors.brandBlue, paddingTop: 56, paddingBottom: 28, paddingHorizontal: Spacing.lg, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
+  headerBg:    { backgroundColor: colors.brandBlue, paddingTop: 56, paddingBottom: 28, paddingHorizontal: Spacing.lg, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   headerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  roleText:    { color: Colors.brandYellow, fontSize: 10, fontWeight: Typography.weights.bold, letterSpacing: 1 },
+  roleText:    { color: colors.brandYellow, fontSize: 10, fontWeight: Typography.weights.bold, letterSpacing: 1 },
   userName:    { color: '#fff', fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, marginTop: 4 },
   emailText:   { color: 'rgba(255,255,255,0.85)', fontSize: Typography.sizes.xs },
   logoutBtn:   { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.sm, backgroundColor: 'rgba(255,214,0,0.18)' },
   logoutText:  { color: '#fff', fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold },
-  sectionTitle:{ fontSize: Typography.sizes.md, fontWeight: Typography.weights.bold, color: Colors.text, marginHorizontal: Spacing.base, marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  sectionTitle:{ fontSize: Typography.sizes.md, fontWeight: Typography.weights.bold, color: colors.text, marginHorizontal: Spacing.base, marginTop: Spacing.lg, marginBottom: Spacing.sm },
   statsGrid:   { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.sm, gap: 8, marginTop: Spacing.md },
-  statCard:    { flex: 1, minWidth: width / 2 - 20, backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.md, margin: 6, borderWidth:1, borderColor: Colors.border },
-  statValue:   { fontSize: 28, fontWeight: Typography.weights.black, color: Colors.primaryDark },
-  statLabel:   { fontSize: Typography.sizes.xs, color: Colors.textSecondary, marginTop: 6 },
+  statCard:    { flex: 1, minWidth: width / 2 - 20, backgroundColor: colors.card, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.md, margin: 6, borderWidth:1, borderColor: colors.border },
+  statValue:   { fontSize: 28, fontWeight: Typography.weights.black, color: colors.primaryDark },
+  statLabel:   { fontSize: Typography.sizes.xs, color: colors.textSecondary, marginTop: 6 },
   row:         { flexDirection: 'row', paddingHorizontal: Spacing.base, marginTop: Spacing.sm },
-  perfCard:    { backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.md, ...Shadow.md, alignItems: 'center', borderWidth:1, borderColor: Colors.border },
-  perfVal:     { fontSize: Typography.sizes.xl, fontWeight: Typography.weights.bold, color: Colors.textSecondary },
-  perfLabel:   { fontSize: 10, color: Colors.textLight, marginTop: 2 },
+  perfCard:    { backgroundColor: colors.card, borderRadius: Radius.lg, padding: Spacing.md, ...Shadow.md, alignItems: 'center', borderWidth:1, borderColor: colors.border },
+  perfVal:     { fontSize: Typography.sizes.xl, fontWeight: Typography.weights.bold, color: colors.textSecondary },
+  perfLabel:   { fontSize: 10, color: colors.textLight, marginTop: 2 },
   actionsRow:  { flexDirection: 'row', paddingHorizontal: Spacing.sm, gap: 8 },
-  actionBtn:   { flex: 1, backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', ...Shadow.md, margin: 6, borderWidth:1, borderColor: Colors.border },
+  actionBtn:   { flex: 1, backgroundColor: colors.card, borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', ...Shadow.md, margin: 6, borderWidth:1, borderColor: colors.border },
   actionIcon:  { fontSize: 26, marginBottom: 6 },
-  actionLabel: { fontSize: Typography.sizes.xs, color: Colors.text, textAlign: 'center', fontWeight: Typography.weights.semibold },
-  activityCard:{ flexDirection: 'row', backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, marginHorizontal: Spacing.base, marginBottom: 8, alignItems: 'center', ...Shadow.sm },
-  actDot:      { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.accent, marginRight: Spacing.md },
+  actionLabel: { fontSize: Typography.sizes.xs, color: colors.text, textAlign: 'center', fontWeight: Typography.weights.semibold },
+  activityCard:{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: Radius.md, padding: Spacing.md, marginHorizontal: Spacing.base, marginBottom: 8, alignItems: 'center', ...Shadow.sm },
+  actDot:      { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, marginRight: Spacing.md },
   actInfo:     { flex: 1 },
-  actText:     { fontSize: Typography.sizes.sm, color: Colors.text, lineHeight: 18 },
+  actText:     { fontSize: Typography.sizes.sm, color: colors.text, lineHeight: 18 },
   bold:        { fontWeight: Typography.weights.bold },
-  actTime:     { fontSize: 10, color: Colors.textLight, marginTop: 4 },
-  emptyBox:    { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.md, marginHorizontal: Spacing.base },
-  emptyText:   { fontSize: Typography.sizes.sm, color: Colors.textSecondary },
+  actTime:     { fontSize: 10, color: colors.textLight, marginTop: 4 },
   schoolHeaderLogo: { width: 72, height: 72, borderRadius: 10, resizeMode: 'cover' },
-  headerIugLogo:   { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover', marginRight: 8 },
   headerRightContainer: { alignItems: 'flex-end', justifyContent: 'center', gap: 6 },
-  rightSchoolLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#fff', padding: 4, marginBottom: 4 },
 });

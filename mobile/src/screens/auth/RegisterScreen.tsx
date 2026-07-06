@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
+  ScrollView, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Modal, FlatList,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
@@ -14,17 +14,26 @@ const FALLBACK_SCHOOLS = [
   { id: 3, code: 'ISA' },
   { id: 4, code: 'ISBB' },
 ];
-const defaultLevelOptions = () => ['1','HND','Licence','Master'];
+// Schools 1 (ESG), 2 (ISTA), 3 (ISA) only offer BTS/HND programs.
+// The 'HND' level in the UI maps to 'HND' (English section) or 'BTS' (French section)
+// when talking to the backend.
+const HND_BTS_ONLY_CODES = ['ESG', 'ISTA', 'ISA'];
+const defaultLevelOptions = () => ['HND', 'Licence', 'Master'];
 const getLevelOptionsForSchool = (schoolId: number | null, schools: any[]) => {
   if (!schoolId) return defaultLevelOptions();
   const s = (schools || []).find((x:any) => x.id === schoolId) || FALLBACK_SCHOOLS.find((x) => x.id === schoolId);
   if (!s) return defaultLevelOptions();
-  if ((s.code || '').toUpperCase() === 'ISA') return ['Preparatory','1','HND','Licence','Master'];
+  
+  const code = (s.code || '').toUpperCase();
+  if (code === 'LICENCE') return ['Licence'];
+  if (code === 'MASTER') return ['Master'];
+  // ESG, ISTA, ISA: only BTS / HND
+  if (HND_BTS_ONLY_CODES.includes(code)) return ['HND'];
+  
   return defaultLevelOptions();
 };
 const getLevelLabel = (level: string, section: string) => {
   if (level === 'HND') return section === 'French' ? 'BTS' : 'HND';
-  if (level === 'Preparatory') return section === 'French' ? 'Préparatoire' : 'Preparatory';
   return level;
 };
 
@@ -39,13 +48,15 @@ export default function RegisterScreen({ navigation }: any) {
   const [password, setPassword] = useState('');
   const [studentId, setStudentId] = useState('');
   const [section, setSection] = useState('English'); // default English or French
-  const [level, setLevel] = useState<string | null>('1'); // default level
+  const [level, setLevel] = useState<string | null>('HND'); // default level
+  const [yearOfStudy, setYearOfStudy] = useState<number>(1);
 
   // Schools and programs from backend
   const [schools, setSchools] = useState<any[]>([]);
   const [programs, setPrograms] = useState<any[]>([]);
   const [selectedSchool, setSelectedSchool] = useState<number | null>(null);
   const [selectedProgram, setSelectedProgram] = useState<number | null>(null);
+  const [programDropdownOpen, setProgramDropdownOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [loadingDropdowns, setLoadingDropdowns] = useState(false);
@@ -68,14 +79,16 @@ export default function RegisterScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
-    if (!selectedSchool) {
+    if (!selectedSchool || !level) {
       setPrograms([]);
       setSelectedProgram(null);
       return;
     }
     const fetchPrograms = async () => {
       try {
-        const res = await api.get(`/schools/${selectedSchool}/programs`);
+        const resolvedLevel = level === 'HND' ? (section === 'French' ? 'BTS' : 'HND') : level;
+        const params = { section: section.toLowerCase(), level: resolvedLevel };
+        const res = await api.get(`/schools/${selectedSchool}/programs`, { params });
         if (res.data.success) {
           setPrograms(res.data.data.programs || res.data.data || []);
         }
@@ -84,16 +97,32 @@ export default function RegisterScreen({ navigation }: any) {
       }
     };
     fetchPrograms();
-    // set sensible default academic level based on school code
+    
+    // Deselect program if the newly fetched list doesn't contain the currently selected one
+    setSelectedProgram(null);
+  }, [selectedSchool, level, section]);
+
+  // Set sensible default academic level based on school code when school changes
+  useEffect(() => {
     try {
-      const s = (schools || []).find((x:any) => x.id === selectedSchool);
-      if (s && s.code === 'ISA') {
-        setLevel('Preparatory');
-      } else {
-        setLevel('1');
+      const s = (schools || []).find((x:any) => x.id === selectedSchool) || FALLBACK_SCHOOLS.find((x) => x.id === selectedSchool);
+      if (s) {
+        const code = (s.code || '').toUpperCase();
+        if (code === 'LICENCE') {
+          setLevel('Licence');
+        } else if (code === 'MASTER') {
+          setLevel('Master');
+        } else if (HND_BTS_ONLY_CODES.includes(code)) {
+          // ESG, ISTA, ISA — always HND/BTS
+          setLevel('HND');
+        } else {
+          setLevel('HND');
+        }
       }
     } catch (e) {}
   }, [selectedSchool]);
+
+
 
   const handleRegister = async () => {
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !username.trim() || !password) {
@@ -113,11 +142,24 @@ export default function RegisterScreen({ navigation }: any) {
         school_id: selectedSchool || undefined,
         program_id: selectedProgram || undefined,
         section,
-        level,
+        level: level === 'HND' ? (section === 'French' ? 'BTS' : 'HND') : level,
+        year_of_study: yearOfStudy,
       };
 
       const res = await api.post('/auth/register', payload);
+
+      // After registration, backend requires email OTP verification
+      if (res.data.success && res.data.data?.status === 'otp_required') {
+        navigation.navigate('OtpVerification', {
+          userId: res.data.data.user_id,
+          maskedEmail: res.data.data.email,
+          language: res.data.data.language,
+        });
+        return;
+      }
+
       if (res.data.success) {
+        // Fallback: if somehow token is returned directly
         await setAuth(res.data.data.token, res.data.data.user);
       } else {
         Alert.alert(t('error'), res.data.message || 'Registration failed');
@@ -128,6 +170,7 @@ export default function RegisterScreen({ navigation }: any) {
       setLoading(false);
     }
   };
+
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -244,25 +287,70 @@ export default function RegisterScreen({ navigation }: any) {
             )}
           </View>
 
-          {/* Program Selection */}
+          {/* Program Selection - Dropdown Style */}
           {selectedSchool !== null && programs.length > 0 && (
             <View style={styles.inputGroup}>
               <Text style={styles.label}>{t('program') || 'Academic Program'}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
-                {programs.map((prog) => (
-                  <TouchableOpacity
-                    key={prog.id}
-                    style={[styles.chip, selectedProgram === prog.id && styles.chipActive]}
-                    onPress={() => setSelectedProgram(prog.id)}
-                  >
-                    <Text style={[styles.chipText, selectedProgram === prog.id && styles.chipTextActive]}>
-                      {prog.code || (i18n.language.startsWith('fr') ? prog.name_fr : prog.name_en)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              <TouchableOpacity
+                style={styles.dropdownButton}
+                activeOpacity={0.7}
+                onPress={() => setProgramDropdownOpen(true)}
+              >
+                <Text style={[styles.dropdownButtonText, !selectedProgram && { color: Colors.textLight }]}>
+                  {selectedProgram
+                    ? (programs.find((p) => p.id === selectedProgram)?.name_en || programs.find((p) => p.id === selectedProgram)?.code)
+                    : (t('select_program') || 'Select Program')}
+                </Text>
+                <Text style={styles.dropdownIcon}>▼</Text>
+              </TouchableOpacity>
             </View>
           )}
+
+          {/* Program Dropdown Modal */}
+          <Modal
+            visible={programDropdownOpen}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setProgramDropdownOpen(false)}
+          >
+            <TouchableOpacity 
+              style={styles.modalOverlay} 
+              activeOpacity={1} 
+              onPress={() => setProgramDropdownOpen(false)}
+            >
+              <View style={styles.dropdownModalContainer}>
+                <View style={styles.dropdownHeader}>
+                  <Text style={styles.dropdownTitle}>{t('select_program') || 'Select Program'}</Text>
+                  <TouchableOpacity onPress={() => setProgramDropdownOpen(false)}>
+                    <Text style={styles.dropdownClose}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+                <FlatList
+                  data={programs}
+                  keyExtractor={(item) => item.id.toString()}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={[
+                        styles.dropdownItem,
+                        selectedProgram === item.id && styles.dropdownItemActive
+                      ]}
+                      onPress={() => {
+                        setSelectedProgram(item.id);
+                        setProgramDropdownOpen(false);
+                      }}
+                    >
+                      <Text style={[
+                        styles.dropdownItemText,
+                        selectedProgram === item.id && styles.dropdownItemTextActive
+                      ]}>
+                        {i18n.language.startsWith('fr') ? item.name_fr : item.name_en}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                />
+              </View>
+            </TouchableOpacity>
+          </Modal>
 
           {/* Section & Level Selection */}
           <View style={styles.row}>
@@ -296,6 +384,26 @@ export default function RegisterScreen({ navigation }: any) {
               </View>
             </View>
           </View>
+
+          {/* Year of Study Selection - Specifically for HND/BTS */}
+          {level === 'HND' && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{t('year_of_study') || 'Year of Study'}</Text>
+              <View style={styles.toggleRow}>
+                {[1, 2].map((year) => (
+                  <TouchableOpacity
+                    key={year}
+                    style={[styles.toggleBtn, yearOfStudy === year && styles.toggleBtnActive]}
+                    onPress={() => setYearOfStudy(year)}
+                  >
+                    <Text style={[styles.toggleText, yearOfStudy === year && styles.toggleTextActive]}>
+                      {t('year') || 'Year'} {year}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
 
           <TouchableOpacity
             style={[styles.btn, loading && styles.btnDisabled]}
@@ -344,5 +452,71 @@ const styles = StyleSheet.create({
   btn:       { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: 14,
                alignItems: 'center', marginTop: Spacing.md, ...Shadow.sm },
   btnDisabled:{ opacity: 0.6 },
-  btnText:   { color: '#fff', fontSize: Typography.sizes.md, fontWeight: Typography.weights.bold },
+  btnText:   { color: '#fff', fontSize: Typography.sizes.md, fontWeight: 'bold' },
+  dropdownButton: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+  },
+  dropdownButtonText: {
+    color: Colors.text,
+    fontSize: Typography.sizes.md,
+    flex: 1,
+  },
+  dropdownIcon: {
+    color: Colors.textLight,
+    fontSize: 12,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  dropdownModalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: Radius.md,
+    maxHeight: '80%',
+    overflow: 'hidden',
+    ...Shadow.md,
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  dropdownTitle: {
+    fontSize: Typography.sizes.lg,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  dropdownClose: {
+    fontSize: 20,
+    color: Colors.textLight,
+    paddingHorizontal: 8,
+  },
+  dropdownItem: {
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  dropdownItemActive: {
+    backgroundColor: Colors.primary + '10',
+  },
+  dropdownItemText: {
+    fontSize: Typography.sizes.md,
+    color: Colors.text,
+  },
+  dropdownItemTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
 });

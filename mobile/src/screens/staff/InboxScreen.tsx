@@ -1,19 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
-  ActivityIndicator, RefreshControl, ScrollView
+  RefreshControl, ScrollView
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
-import { Colors, Typography, Spacing, Radius, Shadow } from '../../theme';
+import { useTheme, Typography, Spacing, Radius, Shadow } from '../../theme';
 import { formatDate, formatTime, getTicketAge, getPriorityColor, getPriorityLabel } from '../../utils/dateUtils';
-
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  pending:     { bg: '#fff3e0', text: '#e65100' },
-  in_progress: { bg: '#e3f2fd', text: '#0d47a1' },
-  resolved:    { bg: '#e8f5e9', text: '#1b5e20' },
-  rejected:    { bg: '#fce4ec', text: '#880e4f' },
-};
+import { Skeleton } from '../../components/Skeleton';
+import { EmptyState } from '../../components/EmptyState';
 
 export default function StaffInboxScreen({ navigation }: any) {
   const { t, i18n } = useTranslation();
@@ -24,6 +19,9 @@ export default function StaffInboxScreen({ navigation }: any) {
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'priority'>('newest');
+
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
 
   const loadTickets = async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
@@ -36,7 +34,6 @@ export default function StaffInboxScreen({ navigation }: any) {
       let res = await api.get('/tickets', { params });
       let ticketList = res.data.data.tickets || res.data.data || [];
       
-      // Apply sorting
       ticketList = sortTickets(ticketList, sortBy);
       
       setTickets(ticketList);
@@ -75,7 +72,7 @@ export default function StaffInboxScreen({ navigation }: any) {
   };
 
   const renderItem = ({ item }: { item: any }) => {
-    const sc = STATUS_COLORS[item.status] || STATUS_COLORS.pending;
+    const sc = colors.status[item.status as keyof typeof colors.status] || colors.status.pending;
     const priorityColor = getPriorityColor(item.priority);
     const age = getTicketAge(item.created_at, i18n.language.startsWith('fr') ? 'fr' : 'en');
     
@@ -130,7 +127,7 @@ export default function StaffInboxScreen({ navigation }: any) {
         <TextInput
           style={styles.searchInput}
           placeholder={t('search_inbox')}
-          placeholderTextColor={Colors.textLight}
+          placeholderTextColor={colors.textLight}
           value={search}
           onChangeText={setSearch}
         />
@@ -161,7 +158,7 @@ export default function StaffInboxScreen({ navigation }: any) {
           </ScrollView>
         </View>
 
-        <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: Colors.border, paddingTop: 6, marginTop: 6 }]}>
+        <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: colors.border, paddingTop: 6, marginTop: 6 }]}>
           <Text style={styles.filterLabel}>{t('type_filter')}</Text>
           <View style={styles.typeFilterRow}>
             {[
@@ -182,7 +179,7 @@ export default function StaffInboxScreen({ navigation }: any) {
           </View>
         </View>
 
-        <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: Colors.border, paddingTop: 6, marginTop: 6 }]}>
+        <View style={[styles.filterSection, { borderTopWidth: 1, borderColor: colors.border, paddingTop: 6, marginTop: 6 }]}>
           <Text style={styles.filterLabel}>{t('sort_filter')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
             {[
@@ -205,8 +202,11 @@ export default function StaffInboxScreen({ navigation }: any) {
       </View>
 
       {loading && !refreshing ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+        <View style={styles.list}>
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
+          <Skeleton height={140} style={{ marginBottom: 12 }} />
         </View>
       ) : (
         <FlatList
@@ -214,12 +214,13 @@ export default function StaffInboxScreen({ navigation }: any) {
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <Text style={styles.emptyIcon}>📬</Text>
-              <Text style={styles.emptyText}>{t('no_dept_tickets')}</Text>
-            </View>
+            <EmptyState
+              iconName="inbox-outline"
+              title={t('no_dept_tickets')}
+              description=""
+            />
           }
         />
       )}
@@ -227,39 +228,36 @@ export default function StaffInboxScreen({ navigation }: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  root:        { flex: 1, backgroundColor: Colors.bg },
-  header:      { backgroundColor: Colors.card, paddingHorizontal: Spacing.base, paddingTop: 40, paddingBottom: Spacing.md, ...Shadow.sm },
+const getStyles = (colors: any) => StyleSheet.create({
+  root:        { flex: 1, backgroundColor: colors.bg },
+  header:      { backgroundColor: colors.card, paddingHorizontal: Spacing.base, paddingTop: 40, paddingBottom: Spacing.md, ...Shadow.sm },
   backBtn:     { marginBottom: Spacing.xs },
-  backText:    { color: Colors.primary, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold },
-  headerTitle: { fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, color: Colors.text, marginBottom: Spacing.md },
-  searchInput: { backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 8, fontSize: Typography.sizes.sm, color: Colors.text },
-  filtersBar:  { backgroundColor: Colors.card, padding: Spacing.md, borderBottomWidth: 1, borderColor: Colors.border, ...Shadow.sm },
+  backText:    { color: colors.primary, fontSize: Typography.sizes.sm, fontWeight: Typography.weights.semibold },
+  headerTitle: { fontSize: Typography.sizes.lg, fontWeight: Typography.weights.bold, color: colors.text, marginBottom: Spacing.md },
+  searchInput: { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 8, fontSize: Typography.sizes.sm, color: colors.text },
+  filtersBar:  { backgroundColor: colors.card, padding: Spacing.md, borderBottomWidth: 1, borderColor: colors.border, ...Shadow.sm },
   filterSection:{ flexDirection: 'row', alignItems: 'center' },
-  filterLabel: { fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold, color: Colors.textSecondary, width: 60 },
+  filterLabel: { fontSize: Typography.sizes.xs, fontWeight: Typography.weights.bold, color: colors.textSecondary, width: 60 },
   filterScroll:{ gap: 6 },
   typeFilterRow:{ flexDirection: 'row', gap: 6 },
-  filterChip:  { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border },
-  filterChipActive:{ backgroundColor: Colors.primary, borderColor: Colors.primary },
-  filterChipText:{ fontSize: 11, color: Colors.textSecondary, fontWeight: Typography.weights.medium },
+  filterChip:  { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border },
+  filterChipActive:{ backgroundColor: colors.primary, borderColor: colors.primary },
+  filterChipText:{ fontSize: 11, color: colors.textSecondary, fontWeight: Typography.weights.medium },
   filterChipTextActive:{ color: '#fff', fontWeight: Typography.weights.semibold },
   center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
   list:        { padding: Spacing.base, paddingBottom: 40 },
-  card:        { backgroundColor: Colors.card, borderRadius: Radius.md, padding: Spacing.md, marginBottom: 12, ...Shadow.sm },
+  card:        { backgroundColor: colors.card, borderRadius: Radius.md, padding: Spacing.md, marginBottom: 12, ...Shadow.sm },
   cardHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  ticketNum:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold, color: Colors.primary },
+  ticketNum:   { fontSize: Typography.sizes.sm, fontWeight: Typography.weights.bold, color: colors.primary },
   statusBadge: { borderRadius: Radius.full, paddingHorizontal: 10, paddingVertical: 3 },
   statusText:  { fontSize: Typography.sizes.xs, fontWeight: Typography.weights.semibold },
-  title:       { fontSize: Typography.sizes.base, fontWeight: Typography.weights.semibold, color: Colors.text, marginBottom: 4 },
-  studentName: { fontSize: Typography.sizes.sm, color: Colors.textSecondary, marginBottom: 2 },
-  dept:        { fontSize: Typography.sizes.sm, color: Colors.textLight, marginBottom: Spacing.md },
-  cardFooter:  { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderColor: Colors.border, paddingTop: Spacing.sm },
-  typeText:    { fontSize: Typography.sizes.xs, color: Colors.textSecondary, fontWeight: Typography.weights.semibold },
+  title:       { fontSize: Typography.sizes.base, fontWeight: Typography.weights.semibold, color: colors.text, marginBottom: 4 },
+  studentName: { fontSize: Typography.sizes.sm, color: colors.textSecondary, marginBottom: 2 },
+  dept:        { fontSize: Typography.sizes.sm, color: colors.textLight, marginBottom: Spacing.md },
+  cardFooter:  { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.border, paddingTop: Spacing.sm },
+  typeText:    { fontSize: Typography.sizes.xs, color: colors.textSecondary, fontWeight: Typography.weights.semibold },
   priorityBadge:{ borderRadius: Radius.full, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1 },
   priorityText:{ fontSize: Typography.sizes.xs, fontWeight: Typography.weights.semibold },
-  ageText:     { fontSize: Typography.sizes.xs, color: Colors.textSecondary, marginTop: 2 },
-  dateText:    { fontSize: Typography.sizes.xs, color: Colors.textLight },
-  emptyBox:    { alignItems: 'center', padding: Spacing.xxxl, marginTop: 40 },
-  emptyIcon:   { fontSize: 64, marginBottom: Spacing.md },
-  emptyText:   { fontSize: Typography.sizes.base, color: Colors.textSecondary },
+  ageText:     { fontSize: Typography.sizes.xs, color: colors.textSecondary, marginTop: 2 },
+  dateText:    { fontSize: Typography.sizes.xs, color: colors.textLight },
 });

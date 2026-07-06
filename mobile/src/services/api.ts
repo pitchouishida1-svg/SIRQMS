@@ -6,7 +6,7 @@ import { useAuthStore } from '../store/authStore';
 // ── Backend server configuration ──────────────────────────────────────────────
 // Prefer an explicit environment override, then fall back to a platform-safe default.
 const WEB_BASE_URL = 'http://localhost/sirqms/backend/api';
-const NATIVE_BASE_URL = 'http://192.168.11.24/sirqms/backend/api';
+const NATIVE_BASE_URL = 'http://192.168.11.42/sirqms/backend/api';
 
 export const BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ||
